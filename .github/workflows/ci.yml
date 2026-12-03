@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    name: Format Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Check workspace formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check guest formatting
+        run: cargo fmt --manifest-path methods/guest/Cargo.toml -- --check
+
+  clippy:
+    name: Clippy Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo
+        uses: swatinem/rust-cache@v2
+        with:
+          prefix-key: "clippy"
+
+      - name: Run Clippy
+        env:
+          # Skip nested riscv32im guest compilation during host clippy (guest build is verified in build-and-test)
+          RISC0_SKIP_BUILD: "1"
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+  build-and-test:
+    name: Build zkVM Guest & Run Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: swatinem/rust-cache@v2
+        with:
+          prefix-key: "risc0-zkvm"
+
+      - name: Cache RISC Zero toolchain
+        id: cache-risc0
+        uses: actions/cache@v4
+        with:
+          path: ~/.risc0
+          key: risc0-toolchain-${{ runner.os }}-v3.1.0
+
+      - name: Install rzup & RISC Zero toolchain
+        if: steps.cache-risc0.outputs.cache-hit != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -L https://risczero.com/install | bash
+          "$HOME/.risc0/bin/rzup" install
+
+      - name: Add RISC Zero to PATH
+        run: echo "$HOME/.risc0/bin" >> "$GITHUB_PATH"
+
+      - name: Verify RISC Zero installation
+        run: cargo risczero --version
+
+      - name: Run workspace & end-to-end integration tests (dev mode)
+        env:
+          RISC0_DEV_MODE: "1"
+        run: cargo test --workspace -- --nocapture
