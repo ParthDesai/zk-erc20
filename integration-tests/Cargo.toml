@@ -1,20 +1,16 @@
 [package]
-name = "host"
+name = "integration-tests"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
 alloy-sol-types = { workspace = true }
 alloy-primitives = { workspace = true }
-zk-erc20-core = { workspace = true }
+zk-erc20-core = { workspace = true, features = ["wallet"] }
 methods = { workspace = true }
 risc0-zkvm = { workspace = true, features = ["prove", "std"] }
 serde = { workspace = true, features = ["std"] }
 sha2 = { workspace = true }
 k256 = { workspace = true, features = ["std"] }
-fips203 = { workspace = true, features = ["ml-kem-512"] }
-chacha20poly1305 = { workspace = true, features = ["std"] }
 rand_core = { workspace = true, features = ["getrandom"] }
-hex = { workspace = true, features = ["std"] }
 zk-kit-lean-imt = { workspace = true }
-

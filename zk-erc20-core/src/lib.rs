@@ -1,3 +1,6 @@
+#[cfg(feature = "wallet")]
+pub mod wallet;
+
 use alloy_sol_types::sol;
 use k256::elliptic_curve::sec1::ToEncodedPoint;
 use k256::{elliptic_curve, SecretKey};
@@ -37,6 +40,13 @@ pub struct JoinSplitWitness {
     pub relayer_fee: u128,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct EncryptedNoteEvent {
+    pub cipher_text: Vec<u8>,
+    pub encrypted_amount: Vec<u8>,
+    pub note_commitment: [u8; 32],
+}
+
 sol! {
     #[derive(Debug, PartialEq, Eq)]
     struct JoinSplitPublicJournal {
@@ -63,13 +73,13 @@ pub fn derive_pubkey(sk: &[u8; 32]) -> Result<[u8; 65], elliptic_curve::Error> {
 pub fn compute_note_commitment(
     token: &[u8; 20],
     amount: u128,
-    owner_pk: &[u8; 20],
+    owner_address: &[u8; 20],
     salt: &[u8; 32],
 ) -> [u8; 32] {
     let mut sha_instance = sha2::Sha256::new();
     sha_instance.update("zk_erc20_note");
     sha_instance.update(token);
-    sha_instance.update(owner_pk);
+    sha_instance.update(owner_address);
     sha_instance.update(salt);
     sha_instance.update(amount.to_be_bytes());
 
@@ -128,7 +138,7 @@ pub fn verify_merkle_proof(
             sha.update(sibling);
             sha.update(leaf);
         } else {
-            // `leaf` is left child, `sibling` is rigt
+            // `leaf` is left child, `sibling` is right
             sha.update(leaf);
             sha.update(sibling);
         }

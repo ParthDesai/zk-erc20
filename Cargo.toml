@@ -3,7 +3,7 @@ resolver = "2"
 members = [
     "zk-erc20-core",
     "methods",
-    "host",
+    "integration-tests",
 ]
 exclude = [
     "methods/guest",

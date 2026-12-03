@@ -1992,25 +1992,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "host"
-version = "0.1.0"
-dependencies = [
- "alloy-primitives",
- "alloy-sol-types",
- "chacha20poly1305",
- "fips203",
- "hex",
- "k256",
- "methods",
- "rand_core 0.6.4",
- "risc0-zkvm",
- "serde",
- "sha2",
- "zk-erc20-core",
- "zk-kit-lean-imt",
-]
-
-[[package]]
 name = "hybrid-array"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2105,6 +2086,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
 dependencies = [
  "generic-array",
+]
+
+[[package]]
+name = "integration-tests"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives",
+ "alloy-sol-types",
+ "k256",
+ "methods",
+ "rand_core 0.6.4",
+ "risc0-zkvm",
+ "serde",
+ "sha2",
+ "zk-erc20-core",
+ "zk-kit-lean-imt",
 ]
 
 [[package]]
@@ -4973,7 +4970,10 @@ name = "zk-erc20-core"
 version = "0.1.0"
 dependencies = [
  "alloy-sol-types",
+ "chacha20poly1305",
+ "fips203",
  "k256",
+ "rand_core 0.6.4",
  "serde",
  "sha2",
 ]
