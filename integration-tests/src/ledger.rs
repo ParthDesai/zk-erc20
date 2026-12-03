@@ -1,11 +1,13 @@
-// Simulated On-Chain zk-ERC20 Smart Contract / Ledger State.
+// Simulated On-Chain zk-ERC20 Smart Contract / Ledger State (for local integration tests).
 use alloy_sol_types::SolType;
 use lean_imt::lean_imt::LeanIMT;
 use methods::ZK_ERC20_JOINSPLIT_ID;
 use risc0_zkvm::Receipt;
 use sha2::Digest;
 use std::collections::{HashMap, HashSet};
-use zk_erc20_core::{compute_note_commitment, JoinSplitPublicJournal, MerkleProof};
+use zk_erc20_core::{
+    compute_note_commitment, EncryptedNoteEvent, JoinSplitPublicJournal, MerkleProof,
+};
 
 pub fn sibling_hash(data: &[u8]) -> [u8; 32] {
     let mut sha_instance = sha2::Sha256::new();
@@ -14,13 +16,6 @@ pub fn sibling_hash(data: &[u8]) -> [u8; 32] {
     }
     sha_instance.update(data);
     sha_instance.finalize().into()
-}
-
-#[derive(Clone, Debug)]
-pub struct EncryptedNoteEvent {
-    pub cipher_text: Vec<u8>,
-    pub encrypted_amount: Vec<u8>,
-    pub note_commitment: [u8; 32],
 }
 
 pub struct SimulatedZKERC20 {
@@ -138,7 +133,7 @@ impl SimulatedZKERC20 {
             .verify(ZK_ERC20_JOINSPLIT_ID)
             .map_err(|e| format!("receipt verification failed: {e}"))?;
 
-        let journal = JoinSplitPublicJournal::abi_decode((&receipt.journal.bytes).as_ref())
+        let journal = JoinSplitPublicJournal::abi_decode(&receipt.journal.bytes)
             .map_err(|e| format!("journal decode failed: {e}"))?;
 
         if journal.token_address != self.token {
@@ -170,25 +165,13 @@ impl SimulatedZKERC20 {
         }
 
         let public_recipient: Option<[u8; 20]> = if journal.public_unshielded_amount > 0 {
-            Some(
-                journal
-                    .public_recipient
-                    .0
-                    .try_into()
-                    .map_err(|_| "invalid public recipient pubkey length".to_string())?,
-            )
+            Some(journal.public_recipient.into_array())
         } else {
             None
         };
 
         let relayer_pk: Option<[u8; 20]> = if journal.relayer_fee > 0 {
-            Some(
-                journal
-                    .relayer
-                    .0
-                    .try_into()
-                    .map_err(|_| "invalid relayer pubkey length".to_string())?,
-            )
+            Some(journal.relayer.into_array())
         } else {
             None
         };
