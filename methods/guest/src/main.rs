@@ -1,5 +1,6 @@
 #![no_main]
 
+use alloy_sol_types::SolValue;
 use risc0_zkvm::guest::env;
 use zk_erc20_core::{
     compute_note_commitment, derive_master_viewing_key, derive_note_viewing_key, derive_nullifier,
@@ -17,10 +18,11 @@ fn main() {
         // Spending requires `sk_owner` to prove ownership of `owner_pk` inside `note_commitment`.
         // Someone holding only `master_vk` or `note_vk` cannot invert SHA-256 to recover `sk_owner`.
         let owner_pk = derive_pubkey(&input_note.sk_owner).expect("failed to derive public key");
+        let owner_address = alloy_primitives::Address::from_raw_public_key(&owner_pk[1..]).0.0;
         let note_commitment = compute_note_commitment(
             &join_split_witness.token_address,
             input_note.amount,
-            &owner_pk,
+            &owner_address,
             &input_note.salt,
         );
         if input_note.amount > 0 {
@@ -43,18 +45,18 @@ fn main() {
     }
 
     if join_split_witness.public_unshielded_amount > 0 {
-        assert_eq!(
-            join_split_witness.public_recipient_pubkey.len(),
-            33,
-            "public recipient pubkey must be 33 bytes"
+        assert_ne!(
+            join_split_witness.public_recipient,
+            [0u8; 20],
+            "public recipient address must not be empty"
         );
     }
 
     if join_split_witness.relayer_fee > 0 {
-        assert_eq!(
-            join_split_witness.relayer_pubkey.len(),
-            33,
-            "relayer pubkey must be 33 bytes"
+        assert_ne!(
+            join_split_witness.relayer,
+            [0u8; 20],
+            "relayer address must not be empty"
         );
     }
 
@@ -74,9 +76,9 @@ fn main() {
 
     for output_note in &join_split_witness.outputs {
         assert_eq!(
-            output_note.owner_pubkey.len(),
-            33,
-            "output owner pubkey must be 33 bytes"
+            output_note.owner_address.len(),
+            20,
+            "output owner address must be 20 bytes"
         );
     }
 
@@ -84,27 +86,27 @@ fn main() {
         compute_note_commitment(
             &join_split_witness.token_address,
             join_split_witness.outputs[0].amount,
-            &join_split_witness.outputs[0].owner_pubkey,
+            &join_split_witness.outputs[0].owner_address,
             &join_split_witness.outputs[0].salt,
         ),
         compute_note_commitment(
             &join_split_witness.token_address,
             join_split_witness.outputs[1].amount,
-            &join_split_witness.outputs[1].owner_pubkey,
+            &join_split_witness.outputs[1].owner_address,
             &join_split_witness.outputs[1].salt,
         ),
     ];
 
     let join_split_public_journal = JoinSplitPublicJournal {
-        token_address: join_split_witness.token_address,
-        merkle_root: join_split_witness.merkle_root,
-        input_nullifiers,
-        output_commitments,
+        token_address:  join_split_witness.token_address.into(),
+        merkle_root: alloy_primitives::FixedBytes(join_split_witness.merkle_root),
+        input_nullifiers: input_nullifiers.map(|input_nullifier| alloy_primitives::FixedBytes(input_nullifier)),
+        output_commitments: output_commitments.map(|output_commitment| alloy_primitives::FixedBytes(output_commitment)),
         public_unshielded_amount: join_split_witness.public_unshielded_amount,
-        public_recipient_pubkey: join_split_witness.public_recipient_pubkey,
-        relayer_pubkey: join_split_witness.relayer_pubkey,
+        public_recipient: alloy_primitives::Address::from_slice(join_split_witness.public_recipient.as_slice()),
         relayer_fee: join_split_witness.relayer_fee,
+        relayer: alloy_primitives::Address::from_slice(join_split_witness.relayer.as_slice()),
     };
 
-    env::commit(&join_split_public_journal);
+    env::commit_slice(&join_split_public_journal.abi_encode());
 }

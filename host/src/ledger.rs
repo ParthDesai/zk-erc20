@@ -1,4 +1,5 @@
 // Simulated On-Chain zk-ERC20 Smart Contract / Ledger State.
+use alloy_sol_types::SolType;
 use lean_imt::lean_imt::LeanIMT;
 use methods::ZK_ERC20_JOINSPLIT_ID;
 use risc0_zkvm::Receipt;
@@ -28,7 +29,7 @@ pub struct SimulatedZKERC20 {
     commitment_index_map: HashMap<[u8; 32], usize>,
     spent_nullifiers: HashSet<[u8; 32]>,
     total_shielded_supply: u128,
-    unshield_supply_map: HashMap<[u8; 33], u128>,
+    unshield_supply_map: HashMap<[u8; 20], u128>,
     /// Public on-chain event log (equivalent to Ethereum `emit EncryptedNote(...)` logs)
     emitted_events: Vec<EncryptedNoteEvent>,
 }
@@ -62,16 +63,16 @@ impl SimulatedZKERC20 {
         &self.emitted_events
     }
 
-    pub fn set_unshielded_balance(&mut self, recipient: &[u8; 33], amount: u128) {
+    pub fn set_unshielded_balance(&mut self, recipient: &[u8; 20], amount: u128) {
         if self.unshield_supply_map.contains_key(recipient) {
             panic!("Unshield supply already set.");
         }
         self.unshield_supply_map.insert(*recipient, amount);
     }
 
-    pub fn get_unshielded_balance(&self, recipient: &[u8; 33]) -> u128 {
+    pub fn get_unshielded_balance(&self, recipient_address: &[u8; 20]) -> u128 {
         self.unshield_supply_map
-            .get(recipient)
+            .get(recipient_address)
             .copied()
             .unwrap_or(0)
     }
@@ -84,14 +85,14 @@ impl SimulatedZKERC20 {
 
     pub fn shield(
         &mut self,
-        owner_pk: &[u8; 33],
+        owner_address: &[u8; 20],
         salt: &[u8; 32],
         public_amount: u128,
         encrypted_event: EncryptedNoteEvent,
     ) -> EncryptedNoteEvent {
         let balance = self
             .unshield_supply_map
-            .get(owner_pk)
+            .get(owner_address)
             .expect("owner must have a balance");
 
         if *balance < public_amount {
@@ -99,10 +100,10 @@ impl SimulatedZKERC20 {
         }
 
         self.unshield_supply_map
-            .insert(owner_pk.to_owned(), *balance - public_amount);
+            .insert(owner_address.to_owned(), *balance - public_amount);
         self.total_shielded_supply += public_amount;
 
-        let commitment = compute_note_commitment(&self.token, public_amount, owner_pk, salt);
+        let commitment = compute_note_commitment(&self.token, public_amount, owner_address, salt);
         assert_eq!(
             commitment, encrypted_event.note_commitment,
             "shield commitment mismatch"
@@ -137,9 +138,7 @@ impl SimulatedZKERC20 {
             .verify(ZK_ERC20_JOINSPLIT_ID)
             .map_err(|e| format!("receipt verification failed: {e}"))?;
 
-        let journal: JoinSplitPublicJournal = receipt
-            .journal
-            .decode()
+        let journal = JoinSplitPublicJournal::abi_decode((&receipt.journal.bytes).as_ref())
             .map_err(|e| format!("journal decode failed: {e}"))?;
 
         if journal.token_address != self.token {
@@ -154,8 +153,12 @@ impl SimulatedZKERC20 {
             return Err("merkle root mismatch".to_string());
         }
 
-        if self.spent_nullifiers.contains(&journal.input_nullifiers[0])
-            || self.spent_nullifiers.contains(&journal.input_nullifiers[1])
+        if self
+            .spent_nullifiers
+            .contains(&journal.input_nullifiers[0].0)
+            || self
+                .spent_nullifiers
+                .contains(&journal.input_nullifiers[1].0)
         {
             return Err("nullifier already spent (double-spend rejected)".to_string());
         }
@@ -166,10 +169,11 @@ impl SimulatedZKERC20 {
             return Err("encrypted note event commitment mismatch".to_string());
         }
 
-        let public_recipient: Option<[u8; 33]> = if journal.public_unshielded_amount > 0 {
+        let public_recipient: Option<[u8; 20]> = if journal.public_unshielded_amount > 0 {
             Some(
                 journal
-                    .public_recipient_pubkey
+                    .public_recipient
+                    .0
                     .try_into()
                     .map_err(|_| "invalid public recipient pubkey length".to_string())?,
             )
@@ -177,10 +181,11 @@ impl SimulatedZKERC20 {
             None
         };
 
-        let relayer_pk: Option<[u8; 33]> = if journal.relayer_fee > 0 {
+        let relayer_pk: Option<[u8; 20]> = if journal.relayer_fee > 0 {
             Some(
                 journal
-                    .relayer_pubkey
+                    .relayer
+                    .0
                     .try_into()
                     .map_err(|_| "invalid relayer pubkey length".to_string())?,
             )
@@ -189,11 +194,11 @@ impl SimulatedZKERC20 {
         };
 
         // All validation passed; commit state transitions atomically
-        self.spent_nullifiers.insert(journal.input_nullifiers[0]);
-        self.spent_nullifiers.insert(journal.input_nullifiers[1]);
+        self.spent_nullifiers.insert(journal.input_nullifiers[0].0);
+        self.spent_nullifiers.insert(journal.input_nullifiers[1].0);
 
-        self.insert_with_index_recording(journal.output_commitments[0]);
-        self.insert_with_index_recording(journal.output_commitments[1]);
+        self.insert_with_index_recording(journal.output_commitments[0].0);
+        self.insert_with_index_recording(journal.output_commitments[1].0);
 
         self.emitted_events.push(encrypted_note_events[0].clone());
         self.emitted_events.push(encrypted_note_events[1].clone());
