@@ -8,7 +8,7 @@ use k256::elliptic_curve::sec1::ToEncodedPoint;
 use k256::SecretKey;
 use methods::ZK_ERC20_JOINSPLIT_ELF;
 use rand_core::OsRng;
-use risc0_zkvm::{default_prover, ExecutorEnv, Journal, Prover, Receipt};
+use risc0_zkvm::{default_prover, ExecutorEnv, Journal, Prover, ProverOpts, Receipt};
 use zk_erc20_core::{
     derive_master_viewing_key, InputNoteWitness, JoinSplitPublicJournal, JoinSplitWitness,
     MerkleProof, OutputNoteWitness,
@@ -28,7 +28,7 @@ fn prove_joinsplit(witness: &JoinSplitWitness) -> Result<Receipt, String> {
 
     let prover = default_prover();
     let prove_info = prover
-        .prove(env, ZK_ERC20_JOINSPLIT_ELF)
+        .prove_with_opts(env, ZK_ERC20_JOINSPLIT_ELF, &ProverOpts::groth16())
         .map_err(|e| format!("zk proving failed: {e}"))?;
     Ok(prove_info.receipt)
 }
