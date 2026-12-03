@@ -201,7 +201,6 @@ impl PerTxViewingKey {
 pub struct AuditedNote {
     pub note_commitment: [u8; 32],
     pub amount: u128,
-    pub nullifier: [u8; 32],
     pub is_spent: bool,
 }
 
@@ -229,7 +228,6 @@ pub fn audit_account_with_master_vk(
             audited_notes.push(AuditedNote {
                 note_commitment: scanned.note_commitment,
                 amount: scanned.amount,
-                nullifier,
                 is_spent,
             });
         }
@@ -260,7 +258,6 @@ pub fn audit_single_tx_with_per_tx_vk(
                 matched.push(AuditedNote {
                     note_commitment: event.note_commitment,
                     amount,
-                    nullifier,
                     is_spent,
                 });
             }

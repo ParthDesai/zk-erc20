@@ -277,4 +277,260 @@ fn main() {
     println!(
         "✅ Step 6B (Per-Transaction Viewing Key): Auditor decrypted ONLY Bob's 37-token tx (spent = true); Bob's 100 & 19 notes remain completely hidden!"
     );
+
+    // 7. Negative / Adversarial Security Tests
+    println!("\n=== Step 7: Negative Security Tests ===");
+
+    // 7A. Replay Attack
+    let replay_res = ledger.process_transfer(&unshield_receipt, unshield_events.clone());
+    assert!(replay_res.is_err(), "Replaying an already-processed receipt must fail");
+    println!("✅ Negative Test 1 (Replay rejected): {}", replay_res.unwrap_err());
+
+    // 7B. Double-Spend with Fresh Merkle Root
+    let mut double_spend_witness = unshield_witness.clone();
+    double_spend_witness.merkle_root = ledger.merkle_root().unwrap();
+    double_spend_witness.inputs[0].merkle_proof =
+        ledger.get_note_proof(&bob_note_data.note_commitment);
+    let double_spend_receipt =
+        prove_joinsplit(&double_spend_witness).expect("guest can prove old leaf inclusion");
+    let double_spend_res = ledger.process_transfer(&double_spend_receipt, unshield_events.clone());
+    assert!(
+        double_spend_res
+            .as_ref()
+            .err()
+            .is_some_and(|e| e.contains("nullifier already spent")),
+        "Double-spend with fresh root must be rejected by nullifier set!"
+    );
+    println!(
+        "✅ Negative Test 2 (Double-spend with fresh root rejected): {}",
+        double_spend_res.unwrap_err()
+    );
+
+    // 7C. Relayer Fee Tampering Attack
+    let mut tampered_journal: JoinSplitPublicJournal = unshield_receipt.journal.decode().unwrap();
+    tampered_journal.relayer_fee = 100;
+    let tampered_receipt = Receipt::new(
+        unshield_receipt.inner.clone(),
+        Journal::new(
+            risc0_zkvm::serde::to_vec(&tampered_journal)
+                .unwrap()
+                .iter()
+                .flat_map(|w| w.to_le_bytes())
+                .collect(),
+        )
+        .bytes,
+    );
+    let tamper_res = ledger.process_transfer(&tampered_receipt, unshield_events.clone());
+    assert!(
+        tamper_res.is_err(),
+        "Tampered relayer fee journal must fail ZK proof verification!"
+    );
+    println!(
+        "✅ Negative Test 3 (Relayer fee tampering rejected): {}",
+        tamper_res.unwrap_err()
+    );
+
+    // 7D. Value Inflation Attack (19 -> 1000)
+    let inflated_output = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 1000);
+    let inflation_dummy_in = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
+    let inflation_dummy_out = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
+    let inflation_witness = JoinSplitWitness {
+        token_address: TOKEN,
+        merkle_root: ledger.merkle_root().unwrap(),
+        inputs: [
+            InputNoteWitness {
+                sk_owner: bob_sk_bytes,
+                amount: 19,
+                salt: bob_change_note.salt,
+                merkle_proof: ledger.get_note_proof(&bob_change_note.note_commitment),
+            },
+            InputNoteWitness {
+                sk_owner: bob_sk_bytes,
+                amount: 0,
+                salt: inflation_dummy_in.salt,
+                merkle_proof: MerkleProof {
+                    merkle_path: vec![],
+                    merkle_index: 0,
+                },
+            },
+        ],
+        outputs: [
+            OutputNoteWitness {
+                owner_pubkey: bob_pk_bytes.to_vec(),
+                amount: 1000,
+                salt: inflated_output.salt,
+            },
+            OutputNoteWitness {
+                owner_pubkey: bob_pk_bytes.to_vec(),
+                amount: 0,
+                salt: inflation_dummy_out.salt,
+            },
+        ],
+        public_unshielded_amount: 0,
+        public_recipient_pubkey: vec![],
+        relayer_pubkey: vec![],
+        relayer_fee: 0,
+    };
+    assert!(prove_joinsplit(&inflation_witness).is_err());
+    println!("✅ Negative Test 4 (Value inflation 19 -> 1000 rejected by zkVM)");
+
+    // 7E. Unauthorized Spend Attack (Alice tries to spend Bob's 19-token note with alice_sk)
+    let stolen_output = generate_note_shield_data(&alice_encap, &alice_pk_bytes, &TOKEN, 19);
+    let steal_dummy_in = generate_note_shield_data(&alice_encap, &alice_pk_bytes, &TOKEN, 0);
+    let steal_dummy_out = generate_note_shield_data(&alice_encap, &alice_pk_bytes, &TOKEN, 0);
+    let steal_witness = JoinSplitWitness {
+        token_address: TOKEN,
+        merkle_root: ledger.merkle_root().unwrap(),
+        inputs: [
+            InputNoteWitness {
+                sk_owner: alice_sk_bytes,
+                amount: 19,
+                salt: bob_change_note.salt,
+                merkle_proof: ledger.get_note_proof(&bob_change_note.note_commitment),
+            },
+            InputNoteWitness {
+                sk_owner: alice_sk_bytes,
+                amount: 0,
+                salt: steal_dummy_in.salt,
+                merkle_proof: MerkleProof {
+                    merkle_path: vec![],
+                    merkle_index: 0,
+                },
+            },
+        ],
+        outputs: [
+            OutputNoteWitness {
+                owner_pubkey: alice_pk_bytes.to_vec(),
+                amount: 19,
+                salt: stolen_output.salt,
+            },
+            OutputNoteWitness {
+                owner_pubkey: alice_pk_bytes.to_vec(),
+                amount: 0,
+                salt: steal_dummy_out.salt,
+            },
+        ],
+        public_unshielded_amount: 0,
+        public_recipient_pubkey: vec![],
+        relayer_pubkey: vec![],
+        relayer_fee: 0,
+    };
+    assert!(prove_joinsplit(&steal_witness).is_err());
+    println!("✅ Negative Test 5 (Unauthorized spend with wrong sk rejected by zkVM)");
+
+    // 7F. Duplicate Input Note Attack (19 + 19 -> 38 using the same note twice)
+    let dup_output = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 38);
+    let dup_dummy_out = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
+    let dup_proof = ledger.get_note_proof(&bob_change_note.note_commitment);
+    let dup_witness = JoinSplitWitness {
+        token_address: TOKEN,
+        merkle_root: ledger.merkle_root().unwrap(),
+        inputs: [
+            InputNoteWitness {
+                sk_owner: bob_sk_bytes,
+                amount: 19,
+                salt: bob_change_note.salt,
+                merkle_proof: dup_proof.clone(),
+            },
+            InputNoteWitness {
+                sk_owner: bob_sk_bytes,
+                amount: 19,
+                salt: bob_change_note.salt,
+                merkle_proof: dup_proof,
+            },
+        ],
+        outputs: [
+            OutputNoteWitness {
+                owner_pubkey: bob_pk_bytes.to_vec(),
+                amount: 38,
+                salt: dup_output.salt,
+            },
+            OutputNoteWitness {
+                owner_pubkey: bob_pk_bytes.to_vec(),
+                amount: 0,
+                salt: dup_dummy_out.salt,
+            },
+        ],
+        public_unshielded_amount: 0,
+        public_recipient_pubkey: vec![],
+        relayer_pubkey: vec![],
+        relayer_fee: 0,
+    };
+    assert!(prove_joinsplit(&dup_witness).is_err());
+    println!("✅ Negative Test 6 (Same input note twice rejected by duplicate nullifier check)");
+
+    // 7G. Master Viewing Key Cannot Spend!
+    //     Malicious Auditor holding `bob_master_vk` (who decrypted Bob's 19-token change note's
+    //     amount & salt!) tries to spend Bob's 19-token note using `bob_master_vk` as `sk_owner`.
+    let auditor_sk = SecretKey::random(&mut OsRng);
+    let auditor_pk_bytes: [u8; 33] = auditor_sk
+        .public_key()
+        .to_encoded_point(true)
+        .as_bytes()
+        .try_into()
+        .unwrap();
+    let auditor_steal_out =
+        generate_note_shield_data(&alice_encap, &auditor_pk_bytes, &TOKEN, 19);
+    let auditor_dummy_in = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
+    let auditor_dummy_out = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
+    let master_vk_spend_witness = JoinSplitWitness {
+        token_address: TOKEN,
+        merkle_root: ledger.merkle_root().unwrap(),
+        inputs: [
+            InputNoteWitness {
+                sk_owner: bob_master_vk, // <-- Auditor only has Master VK, NOT bob_sk!
+                amount: 19,
+                salt: bob_change_note.salt,
+                merkle_proof: ledger.get_note_proof(&bob_change_note.note_commitment),
+            },
+            InputNoteWitness {
+                sk_owner: bob_master_vk,
+                amount: 0,
+                salt: auditor_dummy_in.salt,
+                merkle_proof: MerkleProof {
+                    merkle_path: vec![],
+                    merkle_index: 0,
+                },
+            },
+        ],
+        outputs: [
+            OutputNoteWitness {
+                owner_pubkey: auditor_pk_bytes.to_vec(),
+                amount: 19,
+                salt: auditor_steal_out.salt,
+            },
+            OutputNoteWitness {
+                owner_pubkey: auditor_pk_bytes.to_vec(),
+                amount: 0,
+                salt: auditor_dummy_out.salt,
+            },
+        ],
+        public_unshielded_amount: 0,
+        public_recipient_pubkey: vec![],
+        relayer_pubkey: vec![],
+        relayer_fee: 0,
+    };
+    assert!(
+        prove_joinsplit(&master_vk_spend_witness).is_err(),
+        "Possessing Master Viewing Key must NEVER allow spending funds!"
+    );
+    println!("✅ Negative Test 7 (Master Viewing Key cannot spend Bob's 19-token note — rejected by zkVM)");
+
+    // 7H. Per-Transaction Viewing Key Cannot Spend!
+    //     Malicious Single-Tx Auditor holding `per_tx_vk` for Bob's unspent 19-token change note
+    //     tries to spend it using `per_tx_vk.note_vk` as `sk_owner`.
+    let bob_change_scanned =
+        scan_encrypted_note_event(&TOKEN, &bob_pk_bytes, &bob_decap, &unshield_events[0])
+            .expect("Bob can scan his own change note");
+    let bob_19_per_tx_vk = PerTxViewingKey::export_for_note(&bob_master_vk, &bob_change_scanned);
+    let mut per_tx_vk_spend_witness = master_vk_spend_witness.clone();
+    per_tx_vk_spend_witness.inputs[0].sk_owner = bob_19_per_tx_vk.note_vk; // <-- Only Per-Tx VK!
+    per_tx_vk_spend_witness.inputs[1].sk_owner = bob_19_per_tx_vk.note_vk;
+    assert!(
+        prove_joinsplit(&per_tx_vk_spend_witness).is_err(),
+        "Possessing Per-Tx Viewing Key must NEVER allow spending funds!"
+    );
+    println!("✅ Negative Test 8 (Per-Tx Viewing Key cannot spend Bob's 19-token note — rejected by zkVM)");
+
+    println!("\n🎉 All positive flows, 2-level viewing key audits, and 8 adversarial negative tests passed!");
 }
