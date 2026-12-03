@@ -51,30 +51,33 @@ sk (Spending Key — NEVER leaves wallet; required in zkVM for `pk = sk * G`)
 
 ```text
 zk_erc20/
-├── zk-erc20-core/     # Shared types, hashing, 2-level viewing keys, nullifiers, LeanIMT proof verifier
+├── zk-erc20-core/
+│   └── src/
+│       ├── lib.rs             # Shared ABI/witness types, commitments, 2-level viewing keys, nullifiers, LeanIMT verifier
+│       └── wallet.rs          # Feature-gated (`wallet`) ML-KEM-512 key derivation, ChaCha20-Poly1305 encryption, scanner & auditor helpers
 ├── methods/
-│   └── guest/         # RISC Zero guest program (`zk_erc20_joinsplit`) compiled to RISC-V ELF
-└── host/
-    └── src/
-        ├── ledger.rs  # Simulated on-chain zk-ERC20 ledger (`LeanIMT`, nullifiers, event log, supply tracking)
-        ├── wallet.rs  # ML-KEM-512 key derivation, ChaCha20-Poly1305 encryption, wallet scanner & auditor helpers
-        └── main.rs    # End-to-end demo: Shield -> Private Transfer -> Unshield -> 2-Level Audits -> 8 Negative Tests
+│   └── guest/                 # RISC Zero guest program (`zk_erc20_joinsplit`) compiled to RISC-V ELF
+└── integration-tests/
+    ├── src/
+    │   └── ledger.rs          # Simulated on-chain zk-ERC20 ledger (`LeanIMT`, nullifiers, event log, supply tracking)
+    └── tests/
+        └── zk_erc20_e2e.rs    # End-to-end tests: Shield -> Private Transfer -> Unshield -> 2-Level Audits -> 8 Negative Tests
 ```
 
 ---
 
-## Running the Demo
+## Running the Integration Tests
 
-### Fast Local Execution (Dev Mode — skips STARK proving, runs full guest logic)
+### Fast Local Execution (Dev Mode — skips STARK/Groth16 proving, runs full guest logic)
 ```bash
-RISC0_DEV_MODE=1 cargo run
+RISC0_DEV_MODE=1 cargo test --workspace
 ```
 
 ### Full Cryptographic ZK Proof Generation
 ```bash
-cargo run --release
+cargo test --workspace --release
 ```
-*(On Apple Silicon Macs, you can enable `"metal"` in `host/Cargo.toml` on `risc0-zkvm` to accelerate STARK proving on GPU.)*
+*(On Apple Silicon Macs, you can enable `"metal"` on `risc0-zkvm` to accelerate STARK proving on GPU; Groth16 shrink-wrapping requires Docker locally or a remote prover.)*
 
 ### What the Demo Exercises
 1. **Shield:** Alice and Bob shield public tokens into `LeanIMT` commitments.
