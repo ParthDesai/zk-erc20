@@ -1,0 +1,9 @@
+[package]
+name = "zk-erc20-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+sha2 = { workspace = true }
+k256 = { workspace = true }

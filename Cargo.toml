@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = [
+    "zk-erc20-core",
+    "methods",
+    "host",
+]
+exclude = [
+    "methods/guest",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+zk-erc20-core = { path = "zk-erc20-core" }
+methods = { path = "methods" }
+
+# RISC Zero zkVM dependencies
+risc0-zkvm = { version = "3.1.0", default-features = false }
+risc0-build = { version = "5.0.0-rc.1" }
+
+# Serialization
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
+
+# Cryptography:
+# - sha2: Post-quantum hashing (note commitments, viewing keys, nullifiers, Merkle tree)
+# - k256: Classical secp256k1 keys & ECDH stealth note discovery
+# - fips203: NIST FIPS 203 ML-KEM-512 post-quantum stealth note discovery
+# - chacha20poly1305: Post-quantum 256-bit authenticated symmetric encryption for hidden note amounts/memos
+sha2 = { version = "0.10", default-features = false }
+k256 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdh"] }
+fips203 = { version = "0.4", default-features = false }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+rand_core = { version = "0.6", default-features = false }
+hex = { version = "0.4", default-features = false, features = ["alloc"] }
+zk-kit-lean-imt = { version = "0.1.1" }
