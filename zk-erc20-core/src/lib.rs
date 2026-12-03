@@ -1,3 +1,4 @@
+use alloy_sol_types::sol;
 use k256::elliptic_curve::sec1::ToEncodedPoint;
 use k256::{elliptic_curve, SecretKey};
 use serde::{Deserialize, Serialize};
@@ -19,7 +20,7 @@ pub struct InputNoteWitness {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct OutputNoteWitness {
-    pub owner_pubkey: Vec<u8>,
+    pub owner_address: [u8; 20],
     pub amount: u128,
     pub salt: [u8; 32],
 }
@@ -31,27 +32,29 @@ pub struct JoinSplitWitness {
     pub inputs: [InputNoteWitness; 2],
     pub outputs: [OutputNoteWitness; 2],
     pub public_unshielded_amount: u128,
-    pub public_recipient_pubkey: Vec<u8>,
-    pub relayer_pubkey: Vec<u8>,
+    pub public_recipient: [u8; 20],
+    pub relayer: [u8; 20],
     pub relayer_fee: u128,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct JoinSplitPublicJournal {
-    pub token_address: [u8; 20],
-    pub merkle_root: [u8; 32],
-    pub input_nullifiers: [[u8; 32]; 2],
-    pub output_commitments: [[u8; 32]; 2],
-    pub public_unshielded_amount: u128,
-    pub public_recipient_pubkey: Vec<u8>,
-    pub relayer_pubkey: Vec<u8>,
-    pub relayer_fee: u128,
+sol! {
+    #[derive(Debug, PartialEq, Eq)]
+    struct JoinSplitPublicJournal {
+        address token_address;
+        bytes32 merkle_root;
+        bytes32[2] input_nullifiers;
+        bytes32[2] output_commitments;
+        uint128 public_unshielded_amount;
+        address public_recipient;
+        address relayer;
+        uint128 relayer_fee;
+    }
 }
 
-pub fn derive_pubkey(sk: &[u8; 32]) -> Result<[u8; 33], elliptic_curve::Error> {
+pub fn derive_pubkey(sk: &[u8; 32]) -> Result<[u8; 65], elliptic_curve::Error> {
     Ok(SecretKey::from_slice(sk.as_slice())?
         .public_key()
-        .to_encoded_point(true)
+        .to_encoded_point(false)
         .as_bytes()
         .try_into()
         .expect("invalid length of encoded point"))
@@ -60,7 +63,7 @@ pub fn derive_pubkey(sk: &[u8; 32]) -> Result<[u8; 33], elliptic_curve::Error> {
 pub fn compute_note_commitment(
     token: &[u8; 20],
     amount: u128,
-    owner_pk: &[u8],
+    owner_pk: &[u8; 20],
     salt: &[u8; 32],
 ) -> [u8; 32] {
     let mut sha_instance = sha2::Sha256::new();
@@ -68,7 +71,7 @@ pub fn compute_note_commitment(
     sha_instance.update(token);
     sha_instance.update(owner_pk);
     sha_instance.update(salt);
-    sha_instance.update(amount.to_le_bytes());
+    sha_instance.update(amount.to_be_bytes());
 
     sha_instance.finalize().into()
 }

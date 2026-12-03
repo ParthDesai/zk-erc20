@@ -3,6 +3,7 @@ use crate::wallet::{
     audit_account_with_master_vk, audit_single_tx_with_per_tx_vk, derive_ml_kem_keypair,
     generate_note_shield_data, scan_encrypted_note_event, PerTxViewingKey,
 };
+use alloy_sol_types::SolValue;
 use k256::elliptic_curve::sec1::ToEncodedPoint;
 use k256::SecretKey;
 use methods::ZK_ERC20_JOINSPLIT_ELF;
@@ -42,50 +43,57 @@ fn main() {
 
     let alice_sk = SecretKey::random(&mut OsRng);
     let alice_sk_bytes: [u8; 32] = alice_sk.to_bytes().into();
-    let alice_pk_bytes: [u8; 33] = alice_sk
+    let alice_pk_uncompressed: [u8; 65] = alice_sk
         .public_key()
-        .to_encoded_point(true)
+        .to_encoded_point(false)
         .as_bytes()
         .try_into()
-        .expect("compressed pub key has 33 bytes");
+        .expect("uncompressed pub key has 65 bytes");
+    let alice_address = alloy_primitives::Address::from_raw_public_key(&alice_pk_uncompressed[1..]);
     let alice_master_vk = derive_master_viewing_key(&alice_sk_bytes);
     let (alice_encap, _alice_decap) = derive_ml_kem_keypair(&alice_master_vk);
-    ledger.set_unshielded_balance(&alice_pk_bytes, 1_000_000);
+    ledger.set_unshielded_balance(&alice_address.into_array(), 1_000_000);
 
     let bob_sk = SecretKey::random(&mut OsRng);
     let bob_sk_bytes: [u8; 32] = bob_sk.to_bytes().into();
-    let bob_pk_bytes: [u8; 33] = bob_sk
+    let bob_pk_uncompressed: [u8; 65] = bob_sk
         .public_key()
-        .to_encoded_point(true)
+        .to_encoded_point(false)
         .as_bytes()
         .try_into()
-        .expect("compressed pub key has 33 bytes");
+        .expect("uncompressed pub key has 65 bytes");
+    let bob_address = alloy_primitives::Address::from_raw_public_key(&bob_pk_uncompressed[1..]);
     let bob_master_vk = derive_master_viewing_key(&bob_sk_bytes);
     let (bob_encap, bob_decap) = derive_ml_kem_keypair(&bob_master_vk);
-    ledger.set_unshielded_balance(&bob_pk_bytes, 1_000_000);
+    ledger.set_unshielded_balance(&bob_address.into_array(), 1_000_000);
 
     let relayer_sk = SecretKey::random(&mut OsRng);
-    let relayer_pk_bytes: [u8; 33] = relayer_sk
+    let relayer_pk_uncompressed: [u8; 65] = relayer_sk
         .public_key()
-        .to_encoded_point(true)
+        .to_encoded_point(false)
         .as_bytes()
         .try_into()
-        .expect("compressed pub key has 33 bytes");
+        .expect("uncompressed pub key has 65 bytes");
+    let relayer_address =
+        alloy_primitives::Address::from_raw_public_key(&relayer_pk_uncompressed[1..]);
 
     // 2. Alice shields 100 ERC-20 tokens -> creates Note_A1 (100 zkERC20) on-chain
     //    Bob shields 100 ERC-20 tokens -> creates Note_B1 (100 zkERC20) on-chain
-    let a1_note_shield_data = generate_note_shield_data(&alice_encap, &alice_pk_bytes, &TOKEN, 100);
-    let alice_dummy_input = generate_note_shield_data(&alice_encap, &alice_pk_bytes, &TOKEN, 0);
+    let a1_note_shield_data =
+        generate_note_shield_data(&alice_encap, &alice_address.into_array(), &TOKEN, 100);
+    let alice_dummy_input =
+        generate_note_shield_data(&alice_encap, &alice_address.into_array(), &TOKEN, 0);
     ledger.shield(
-        &alice_pk_bytes,
+        &alice_address.into_array(),
         &a1_note_shield_data.salt,
         a1_note_shield_data.amount,
         a1_note_shield_data.encrypted_note_event,
     );
 
-    let b1_note_shield_data = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 100);
+    let b1_note_shield_data =
+        generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 100);
     ledger.shield(
-        &bob_pk_bytes,
+        &bob_address.into_array(),
         &b1_note_shield_data.salt,
         b1_note_shield_data.amount,
         b1_note_shield_data.encrypted_note_event,
@@ -94,8 +102,10 @@ fn main() {
     println!("✅ Step 2: Alice & Bob shielded 100 tokens each (total shielded supply = 200)");
 
     // 3. Alice privately transfers 37 zkERC20 to Bob (with 62 zkERC20 change to Alice + 1 zkERC20 relayer fee)
-    let b2_note_shield_data = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 37);
-    let a2_note_shield_data = generate_note_shield_data(&alice_encap, &alice_pk_bytes, &TOKEN, 62);
+    let b2_note_shield_data =
+        generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 37);
+    let a2_note_shield_data =
+        generate_note_shield_data(&alice_encap, &alice_address.into_array(), &TOKEN, 62);
     let transfer_witness = JoinSplitWitness {
         token_address: TOKEN,
         merkle_root: ledger.merkle_root().expect("merkle root must not be empty"),
@@ -118,23 +128,24 @@ fn main() {
         ],
         outputs: [
             OutputNoteWitness {
-                owner_pubkey: bob_pk_bytes.to_vec(),
+                owner_address: bob_address.into_array(),
                 amount: b2_note_shield_data.amount,
                 salt: b2_note_shield_data.salt,
             },
             OutputNoteWitness {
-                owner_pubkey: alice_pk_bytes.to_vec(),
+                owner_address: alice_address.into_array(),
                 amount: a2_note_shield_data.amount,
                 salt: a2_note_shield_data.salt,
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient_pubkey: vec![],
-        relayer_pubkey: relayer_pk_bytes.to_vec(),
+        public_recipient: [0; 20],
+        relayer: relayer_address.into_array(),
         relayer_fee: 1,
     };
 
-    let transfer_receipt = prove_joinsplit(&transfer_witness).expect("private transfer proof failed");
+    let transfer_receipt =
+        prove_joinsplit(&transfer_witness).expect("private transfer proof failed");
     let encrypted_events = ledger
         .process_transfer(
             &transfer_receipt,
@@ -145,29 +156,44 @@ fn main() {
         )
         .expect("private transfer should succeed");
 
-    assert_eq!(ledger.get_unshielded_balance(&relayer_pk_bytes), 1);
+    assert_eq!(
+        ledger.get_unshielded_balance(&relayer_address.into_array()),
+        1
+    );
     assert_eq!(ledger.total_shielded_supply(), 199);
     println!(
         "✅ Step 3: Alice privately transferred 37 to Bob + 62 change + 1 relayer fee (relayer balance = {})",
-        ledger.get_unshielded_balance(&relayer_pk_bytes)
+        ledger.get_unshielded_balance(&relayer_address.into_array())
     );
 
     // 4. Bob scans encrypted note events via Post-Quantum ML-KEM-512 + ChaCha20Poly1305
-    let bob_note_data =
-        scan_encrypted_note_event(&TOKEN, &bob_pk_bytes, &bob_decap, &encrypted_events[0])
-            .expect("Bob must be able to decrypt his own note");
+    let bob_note_data = scan_encrypted_note_event(
+        &TOKEN,
+        &bob_address.into_array(),
+        &bob_decap,
+        &encrypted_events[0],
+    )
+    .expect("Bob must be able to decrypt his own note");
     assert_eq!(bob_note_data.amount, 37);
     assert!(
-        scan_encrypted_note_event(&TOKEN, &bob_pk_bytes, &bob_decap, &encrypted_events[1])
-            .is_none(),
+        scan_encrypted_note_event(
+            &TOKEN,
+            &bob_address.into_array(),
+            &bob_decap,
+            &encrypted_events[1]
+        )
+        .is_none(),
         "Bob should not be able to decrypt Alice's change note"
     );
     println!("✅ Step 4: Bob scanned events via ML-KEM-512 and decrypted Note_B2 (amount = 37)");
 
     // 5. Bob unshields 17 zkERC20 to his public address (keeping 19 shielded change + 1 relayer fee)
-    let bob_dummy_input = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
-    let bob_dummy_output = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
-    let bob_change_note = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 19);
+    let bob_dummy_input =
+        generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 0);
+    let bob_dummy_output =
+        generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 0);
+    let bob_change_note =
+        generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 19);
 
     let unshield_witness = JoinSplitWitness {
         token_address: TOKEN,
@@ -191,25 +217,25 @@ fn main() {
         ],
         outputs: [
             OutputNoteWitness {
-                owner_pubkey: bob_pk_bytes.to_vec(),
+                owner_address: bob_address.into_array(),
                 amount: bob_change_note.amount,
                 salt: bob_change_note.salt,
             },
             OutputNoteWitness {
-                owner_pubkey: bob_pk_bytes.to_vec(),
+                owner_address: bob_address.into_array(),
                 amount: bob_dummy_output.amount,
                 salt: bob_dummy_output.salt,
             },
         ],
         public_unshielded_amount: 17,
-        public_recipient_pubkey: bob_pk_bytes.to_vec(),
-        relayer_pubkey: relayer_pk_bytes.to_vec(),
+        public_recipient: bob_address.into_array(),
+        relayer: relayer_address.into_array(),
         relayer_fee: 1,
     };
 
     let unshield_receipt = prove_joinsplit(&unshield_witness).expect("unshield proof failed");
 
-    let bob_previous_balance = ledger.get_unshielded_balance(&bob_pk_bytes);
+    let bob_previous_balance = ledger.get_unshielded_balance(&bob_address.into_array());
     let unshield_events = ledger
         .process_transfer(
             &unshield_receipt,
@@ -219,14 +245,17 @@ fn main() {
             ],
         )
         .expect("unshield should succeed");
-    let bob_new_balance = ledger.get_unshielded_balance(&bob_pk_bytes);
+    let bob_new_balance = ledger.get_unshielded_balance(&bob_address.into_array());
 
     assert_eq!(bob_previous_balance + 17, bob_new_balance);
-    assert_eq!(ledger.get_unshielded_balance(&relayer_pk_bytes), 2);
+    assert_eq!(
+        ledger.get_unshielded_balance(&relayer_address.into_array()),
+        2
+    );
     assert_eq!(ledger.total_shielded_supply(), 181);
     println!(
         "✅ Step 5: Bob unshielded 17 + 19 shielded change + 1 relayer fee (relayer balance = {}, shielded supply = {})",
-        ledger.get_unshielded_balance(&relayer_pk_bytes),
+        ledger.get_unshielded_balance(&relayer_address.into_array()),
         ledger.total_shielded_supply()
     );
 
@@ -238,10 +267,18 @@ fn main() {
     //     Automatically decrypts ALL of Bob's notes (100 unspent, 37 spent, 19 unspent, 0 dummy unspent)
     //     while seeing NONE of Alice's notes (100 shield, 62 change)!
     let (bob_full_audit, bob_live_balance) =
-        audit_account_with_master_vk(&ledger, &TOKEN, &bob_pk_bytes, &bob_master_vk);
+        audit_account_with_master_vk(&ledger, &TOKEN, &bob_address.into_array(), &bob_master_vk);
 
-    assert_eq!(ledger.events().len(), 6, "6 total encrypted note events on ledger");
-    assert_eq!(bob_full_audit.len(), 4, "Master VK auditor must discover all 4 of Bob's notes (and 0 of Alice's)");
+    assert_eq!(
+        ledger.events().len(),
+        6,
+        "6 total encrypted note events on ledger"
+    );
+    assert_eq!(
+        bob_full_audit.len(),
+        4,
+        "Master VK auditor must discover all 4 of Bob's notes (and 0 of Alice's)"
+    );
     assert_eq!(bob_full_audit[0].amount, 100);
     assert!(!bob_full_audit[0].is_spent);
     assert_eq!(bob_full_audit[1].amount, 37);
@@ -260,8 +297,12 @@ fn main() {
     //     Scans the same 6 on-chain events, decrypts ONLY the 37-token transaction & checks its spend status,
     //     and CANNOT see Bob's 100-token shield, Bob's 19-token change, or any of Alice's transactions!
     let bob_37_per_tx_vk = PerTxViewingKey::export_for_note(&bob_master_vk, &bob_note_data);
-    let single_tx_audit =
-        audit_single_tx_with_per_tx_vk(&ledger, &TOKEN, &bob_pk_bytes, &bob_37_per_tx_vk);
+    let single_tx_audit = audit_single_tx_with_per_tx_vk(
+        &ledger,
+        &TOKEN,
+        &bob_address.into_array(),
+        &bob_37_per_tx_vk,
+    );
 
     assert_eq!(
         single_tx_audit.len(),
@@ -283,8 +324,14 @@ fn main() {
 
     // 7A. Replay Attack
     let replay_res = ledger.process_transfer(&unshield_receipt, unshield_events.clone());
-    assert!(replay_res.is_err(), "Replaying an already-processed receipt must fail");
-    println!("✅ Negative Test 1 (Replay rejected): {}", replay_res.unwrap_err());
+    assert!(
+        replay_res.is_err(),
+        "Replaying an already-processed receipt must fail"
+    );
+    println!(
+        "✅ Negative Test 1 (Replay rejected): {}",
+        replay_res.unwrap_err()
+    );
 
     // 7B. Double-Spend with Fresh Merkle Root
     let mut double_spend_witness = unshield_witness.clone();
@@ -307,13 +354,14 @@ fn main() {
     );
 
     // 7C. Relayer Fee Tampering Attack
-    let mut tampered_journal: JoinSplitPublicJournal = unshield_receipt.journal.decode().unwrap();
+    let mut tampered_journal =
+        JoinSplitPublicJournal::abi_decode(&unshield_receipt.journal.bytes).unwrap();
     tampered_journal.relayer_fee = 100;
     let tampered_receipt = Receipt::new(
         unshield_receipt.inner.clone(),
         Journal::new(
-            risc0_zkvm::serde::to_vec(&tampered_journal)
-                .unwrap()
+            tampered_journal
+                .abi_encode()
                 .iter()
                 .flat_map(|w| w.to_le_bytes())
                 .collect(),
@@ -331,9 +379,12 @@ fn main() {
     );
 
     // 7D. Value Inflation Attack (19 -> 1000)
-    let inflated_output = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 1000);
-    let inflation_dummy_in = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
-    let inflation_dummy_out = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
+    let inflated_output =
+        generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 1000);
+    let inflation_dummy_in =
+        generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 0);
+    let inflation_dummy_out =
+        generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 0);
     let inflation_witness = JoinSplitWitness {
         token_address: TOKEN,
         merkle_root: ledger.merkle_root().unwrap(),
@@ -356,28 +407,31 @@ fn main() {
         ],
         outputs: [
             OutputNoteWitness {
-                owner_pubkey: bob_pk_bytes.to_vec(),
+                owner_address: bob_address.into_array(),
                 amount: 1000,
                 salt: inflated_output.salt,
             },
             OutputNoteWitness {
-                owner_pubkey: bob_pk_bytes.to_vec(),
+                owner_address: bob_address.into_array(),
                 amount: 0,
                 salt: inflation_dummy_out.salt,
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient_pubkey: vec![],
-        relayer_pubkey: vec![],
+        public_recipient: [0; 20],
+        relayer: [0; 20],
         relayer_fee: 0,
     };
     assert!(prove_joinsplit(&inflation_witness).is_err());
     println!("✅ Negative Test 4 (Value inflation 19 -> 1000 rejected by zkVM)");
 
     // 7E. Unauthorized Spend Attack (Alice tries to spend Bob's 19-token note with alice_sk)
-    let stolen_output = generate_note_shield_data(&alice_encap, &alice_pk_bytes, &TOKEN, 19);
-    let steal_dummy_in = generate_note_shield_data(&alice_encap, &alice_pk_bytes, &TOKEN, 0);
-    let steal_dummy_out = generate_note_shield_data(&alice_encap, &alice_pk_bytes, &TOKEN, 0);
+    let stolen_output =
+        generate_note_shield_data(&alice_encap, &alice_address.into_array(), &TOKEN, 19);
+    let steal_dummy_in =
+        generate_note_shield_data(&alice_encap, &alice_address.into_array(), &TOKEN, 0);
+    let steal_dummy_out =
+        generate_note_shield_data(&alice_encap, &alice_address.into_array(), &TOKEN, 0);
     let steal_witness = JoinSplitWitness {
         token_address: TOKEN,
         merkle_root: ledger.merkle_root().unwrap(),
@@ -400,27 +454,27 @@ fn main() {
         ],
         outputs: [
             OutputNoteWitness {
-                owner_pubkey: alice_pk_bytes.to_vec(),
+                owner_address: alice_address.into_array(),
                 amount: 19,
                 salt: stolen_output.salt,
             },
             OutputNoteWitness {
-                owner_pubkey: alice_pk_bytes.to_vec(),
+                owner_address: alice_address.into_array(),
                 amount: 0,
                 salt: steal_dummy_out.salt,
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient_pubkey: vec![],
-        relayer_pubkey: vec![],
+        public_recipient: [0; 20],
+        relayer: [0; 20],
         relayer_fee: 0,
     };
     assert!(prove_joinsplit(&steal_witness).is_err());
     println!("✅ Negative Test 5 (Unauthorized spend with wrong sk rejected by zkVM)");
 
     // 7F. Duplicate Input Note Attack (19 + 19 -> 38 using the same note twice)
-    let dup_output = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 38);
-    let dup_dummy_out = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
+    let dup_output = generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 38);
+    let dup_dummy_out = generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 0);
     let dup_proof = ledger.get_note_proof(&bob_change_note.note_commitment);
     let dup_witness = JoinSplitWitness {
         token_address: TOKEN,
@@ -441,19 +495,19 @@ fn main() {
         ],
         outputs: [
             OutputNoteWitness {
-                owner_pubkey: bob_pk_bytes.to_vec(),
+                owner_address: bob_address.into_array(),
                 amount: 38,
                 salt: dup_output.salt,
             },
             OutputNoteWitness {
-                owner_pubkey: bob_pk_bytes.to_vec(),
+                owner_address: bob_address.into_array(),
                 amount: 0,
                 salt: dup_dummy_out.salt,
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient_pubkey: vec![],
-        relayer_pubkey: vec![],
+        public_recipient: [0; 20],
+        relayer: [0; 20],
         relayer_fee: 0,
     };
     assert!(prove_joinsplit(&dup_witness).is_err());
@@ -463,16 +517,20 @@ fn main() {
     //     Malicious Auditor holding `bob_master_vk` (who decrypted Bob's 19-token change note's
     //     amount & salt!) tries to spend Bob's 19-token note using `bob_master_vk` as `sk_owner`.
     let auditor_sk = SecretKey::random(&mut OsRng);
-    let auditor_pk_bytes: [u8; 33] = auditor_sk
+    let auditor_pk_uncompressed: [u8; 65] = auditor_sk
         .public_key()
-        .to_encoded_point(true)
+        .to_encoded_point(false)
         .as_bytes()
         .try_into()
-        .unwrap();
+        .expect("uncompressed pub key has 65 bytes");
+    let auditor_address =
+        alloy_primitives::Address::from_raw_public_key(&auditor_pk_uncompressed[1..]);
     let auditor_steal_out =
-        generate_note_shield_data(&alice_encap, &auditor_pk_bytes, &TOKEN, 19);
-    let auditor_dummy_in = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
-    let auditor_dummy_out = generate_note_shield_data(&bob_encap, &bob_pk_bytes, &TOKEN, 0);
+        generate_note_shield_data(&alice_encap, &auditor_address.into_array(), &TOKEN, 19);
+    let auditor_dummy_in =
+        generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 0);
+    let auditor_dummy_out =
+        generate_note_shield_data(&bob_encap, &bob_address.into_array(), &TOKEN, 0);
     let master_vk_spend_witness = JoinSplitWitness {
         token_address: TOKEN,
         merkle_root: ledger.merkle_root().unwrap(),
@@ -495,19 +553,19 @@ fn main() {
         ],
         outputs: [
             OutputNoteWitness {
-                owner_pubkey: auditor_pk_bytes.to_vec(),
+                owner_address: auditor_address.into_array(),
                 amount: 19,
                 salt: auditor_steal_out.salt,
             },
             OutputNoteWitness {
-                owner_pubkey: auditor_pk_bytes.to_vec(),
+                owner_address: auditor_address.into_array(),
                 amount: 0,
                 salt: auditor_dummy_out.salt,
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient_pubkey: vec![],
-        relayer_pubkey: vec![],
+        public_recipient: [0; 20],
+        relayer: [0; 20],
         relayer_fee: 0,
     };
     assert!(
@@ -519,9 +577,13 @@ fn main() {
     // 7H. Per-Transaction Viewing Key Cannot Spend!
     //     Malicious Single-Tx Auditor holding `per_tx_vk` for Bob's unspent 19-token change note
     //     tries to spend it using `per_tx_vk.note_vk` as `sk_owner`.
-    let bob_change_scanned =
-        scan_encrypted_note_event(&TOKEN, &bob_pk_bytes, &bob_decap, &unshield_events[0])
-            .expect("Bob can scan his own change note");
+    let bob_change_scanned = scan_encrypted_note_event(
+        &TOKEN,
+        &bob_address.into_array(),
+        &bob_decap,
+        &unshield_events[0],
+    )
+    .expect("Bob can scan his own change note");
     let bob_19_per_tx_vk = PerTxViewingKey::export_for_note(&bob_master_vk, &bob_change_scanned);
     let mut per_tx_vk_spend_witness = master_vk_spend_witness.clone();
     per_tx_vk_spend_witness.inputs[0].sk_owner = bob_19_per_tx_vk.note_vk; // <-- Only Per-Tx VK!

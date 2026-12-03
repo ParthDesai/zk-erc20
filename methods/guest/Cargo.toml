@@ -8,4 +8,5 @@ edition = "2021"
 [dependencies]
 risc0-zkvm = { version = "3.1.0", default-features = false, features = ["std"] }
 zk-erc20-core = { path = "../../zk-erc20-core" }
-serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
+alloy-primitives = { version = "1.7.3" }
+alloy-sol-types = { version = "1.7.3" }

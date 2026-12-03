@@ -111,12 +111,12 @@ pub struct NoteShieldData {
 
 pub fn generate_note_shield_data(
     recipient_encap_key: &EncapsKey,
-    recipient_pk_bytes: &[u8; 33],
+    recipient_address: &[u8; 20],
     token: &[u8; 20],
     amount: u128,
 ) -> NoteShieldData {
     let (salt, enc_key, _s_bytes, ct) = generate_ssk_ct_and_salt(recipient_encap_key);
-    let note_commitment = compute_note_commitment(token, amount, recipient_pk_bytes, &salt);
+    let note_commitment = compute_note_commitment(token, amount, recipient_address, &salt);
     let encrypted_amount = encrypt_amount(&enc_key, amount, &note_commitment)
         .expect("encryption of amount must succeed");
 
@@ -142,7 +142,7 @@ pub struct ScannedNoteData {
 
 pub fn scan_encrypted_note_event(
     token: &[u8; 20],
-    recipient_pk_bytes: &[u8; 33],
+    recipient_address: &[u8; 20],
     recipient_decap_key: &DecapsKey,
     encrypted_note_event: &EncryptedNoteEvent,
 ) -> Option<ScannedNoteData> {
@@ -164,8 +164,7 @@ pub fn scan_encrypted_note_event(
     )
     .ok()?;
 
-    let computed_note_commitment =
-        compute_note_commitment(token, amount, recipient_pk_bytes, &salt);
+    let computed_note_commitment = compute_note_commitment(token, amount, recipient_address, &salt);
     if computed_note_commitment != encrypted_note_event.note_commitment {
         return None;
     }
@@ -210,7 +209,7 @@ pub struct AuditedNote {
 pub fn audit_account_with_master_vk(
     ledger: &SimulatedZKERC20,
     token: &[u8; 20],
-    account_pk_bytes: &[u8; 33],
+    account_address: &[u8; 20],
     master_vk: &[u8; 32],
 ) -> (Vec<AuditedNote>, u128) {
     let (_ek, dk) = derive_ml_kem_keypair(master_vk);
@@ -218,7 +217,7 @@ pub fn audit_account_with_master_vk(
     let mut live_shielded_balance: u128 = 0;
 
     for event in ledger.events() {
-        if let Some(scanned) = scan_encrypted_note_event(token, account_pk_bytes, &dk, event) {
+        if let Some(scanned) = scan_encrypted_note_event(token, account_address, &dk, event) {
             let note_vk = derive_note_viewing_key(master_vk, &scanned.note_commitment);
             let nullifier = derive_nullifier(&note_vk, &scanned.note_commitment);
             let is_spent = ledger.is_nullifier_spent(&nullifier);
@@ -242,16 +241,17 @@ pub fn audit_account_with_master_vk(
 pub fn audit_single_tx_with_per_tx_vk(
     ledger: &SimulatedZKERC20,
     token: &[u8; 20],
-    account_pk_bytes: &[u8; 33],
+    account_address: &[u8; 20],
     per_tx_vk: &PerTxViewingKey,
 ) -> Vec<AuditedNote> {
     let (salt, enc_key) = derive_note_keys_from_shared_secret(&per_tx_vk.note_shared_secret);
     let mut matched = Vec::new();
 
     for event in ledger.events() {
-        if let Ok(amount) = decrypt_amount(&enc_key, &event.encrypted_amount, &event.note_commitment)
+        if let Ok(amount) =
+            decrypt_amount(&enc_key, &event.encrypted_amount, &event.note_commitment)
         {
-            let computed = compute_note_commitment(token, amount, account_pk_bytes, &salt);
+            let computed = compute_note_commitment(token, amount, account_address, &salt);
             if computed == event.note_commitment {
                 let nullifier = derive_nullifier(&per_tx_vk.note_vk, &event.note_commitment);
                 let is_spent = ledger.is_nullifier_spent(&nullifier);

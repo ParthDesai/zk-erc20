@@ -17,6 +17,10 @@ edition = "2021"
 zk-erc20-core = { path = "zk-erc20-core" }
 methods = { path = "methods" }
 
+# Eth types
+alloy-primitives = { version = "1.7.3" }
+alloy-sol-types = { version = "1.7.3" }
+
 # RISC Zero zkVM dependencies
 risc0-zkvm = { version = "3.1.0", default-features = false }
 risc0-build = { version = "5.0.0-rc.1" }
