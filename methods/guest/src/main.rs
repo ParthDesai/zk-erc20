@@ -2,8 +2,11 @@
 
 use alloy_sol_types::SolValue;
 use risc0_zkvm::guest::env;
-use zk_erc20_core::{compute_note_commitment, derive_master_viewing_key, derive_note_viewing_key, derive_nullifier, derive_pubkey, verify_merkle_proof};
 use zk_erc20_core::types::{JoinSplitPublicJournal, JoinSplitWitness, RawAddress};
+use zk_erc20_core::{
+    compute_note_commitment, derive_master_viewing_key, derive_note_viewing_key, derive_nullifier,
+    derive_pubkey, verify_merkle_proof,
+};
 
 risc0_zkvm::guest::entry!(main);
 
@@ -18,7 +21,8 @@ fn main() {
         let owner_pk = derive_pubkey(&input_note.sk_owner).expect("failed to derive public key");
         let owner_address = alloy_primitives::Address::from_raw_public_key(&owner_pk[1..])
             .0
-             .0.into();
+             .0
+            .into();
         let note_commitment = compute_note_commitment(
             &join_split_witness.token_address,
             input_note.amount,
@@ -46,14 +50,16 @@ fn main() {
 
     if join_split_witness.public_unshielded_amount > 0 {
         assert_ne!(
-            join_split_witness.public_recipient, RawAddress::from([0u8; 20]),
+            join_split_witness.public_recipient,
+            RawAddress::from([0u8; 20]),
             "public recipient address must not be empty"
         );
     }
 
     if join_split_witness.relayer_fee > 0 {
         assert_ne!(
-            join_split_witness.relayer, RawAddress::from([0u8; 20]),
+            join_split_witness.relayer,
+            RawAddress::from([0u8; 20]),
             "relayer address must not be empty"
         );
     }
