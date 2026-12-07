@@ -5,22 +5,23 @@ use k256::SecretKey;
 use methods::ZK_ERC20_JOINSPLIT_ELF;
 use rand_core::OsRng;
 use risc0_zkvm::{default_prover, ExecutorEnv, Journal, Prover, ProverOpts, Receipt};
+use zk_erc20_core::derive_master_viewing_key;
+use zk_erc20_core::types::{
+    EncryptedNoteEvent, InputNoteWitness, JoinSplitPublicJournal, JoinSplitWitness,
+    MasterViewingKey, MerkleProof, OutputNoteWitness, RawAddress, RawSecretKey,
+};
 use zk_erc20_core::wallet::{
     audit_account_with_master_vk, audit_single_tx_with_per_tx_vk, derive_ml_kem_keypair,
     generate_note_shield_data, scan_encrypted_note_event, DecapsKey, EncapsKey, NoteShieldData,
     PerTxViewingKey, ScannedNoteData,
 };
-use zk_erc20_core::{
-    derive_master_viewing_key, EncryptedNoteEvent, InputNoteWitness, JoinSplitPublicJournal,
-    JoinSplitWitness, MerkleProof, OutputNoteWitness,
-};
 
-const TOKEN: [u8; 20] = [1; 20];
+const TOKEN: RawAddress = RawAddress::new([1; 20]);
 
 struct Participant {
-    sk_bytes: [u8; 32],
-    address: [u8; 20],
-    master_vk: [u8; 32],
+    sk_bytes: RawSecretKey,
+    address: RawAddress,
+    master_vk: MasterViewingKey,
     encap: EncapsKey,
     decap: DecapsKey,
 }
@@ -35,12 +36,13 @@ impl Participant {
             .as_bytes()
             .try_into()
             .expect("uncompressed pub key has 65 bytes");
-        let address =
-            alloy_primitives::Address::from_raw_public_key(&pk_uncompressed[1..]).into_array();
-        let master_vk = derive_master_viewing_key(&sk_bytes);
+        let address = alloy_primitives::Address::from_raw_public_key(&pk_uncompressed[1..])
+            .into_array()
+            .into();
+        let master_vk = derive_master_viewing_key(&sk_bytes.into());
         let (encap, decap) = derive_ml_kem_keypair(&master_vk);
         Self {
-            sk_bytes,
+            sk_bytes: sk_bytes.into(),
             address,
             master_vk,
             encap,
@@ -144,7 +146,7 @@ fn setup_full_lifecycle() -> TestScenario {
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient: [0; 20],
+        public_recipient: RawAddress::default(),
         relayer: relayer.address,
         relayer_fee: 1,
     };
@@ -387,8 +389,8 @@ fn test_negative_value_inflation_rejected() {
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient: [0; 20],
-        relayer: [0; 20],
+        public_recipient: RawAddress::default(),
+        relayer: RawAddress::default(),
         relayer_fee: 0,
     };
 
@@ -435,8 +437,8 @@ fn test_negative_unauthorized_spend_wrong_sk_rejected() {
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient: [0; 20],
-        relayer: [0; 20],
+        public_recipient: RawAddress::default(),
+        relayer: RawAddress::default(),
         relayer_fee: 0,
     };
 
@@ -480,8 +482,8 @@ fn test_negative_duplicate_input_note_rejected() {
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient: [0; 20],
-        relayer: [0; 20],
+        public_recipient: RawAddress::default(),
+        relayer: RawAddress::default(),
         relayer_fee: 0,
     };
 
@@ -501,13 +503,13 @@ fn test_negative_master_viewing_key_cannot_spend() {
         merkle_root: s.ledger.merkle_root().unwrap(),
         inputs: [
             InputNoteWitness {
-                sk_owner: s.bob.master_vk, // Master VK only, NOT sk!
+                sk_owner: (*s.bob.master_vk).into(), // Master VK only, NOT sk!
                 amount: 19,
                 salt: s.bob_change_19.salt,
                 merkle_proof: s.ledger.get_note_proof(&s.bob_change_19.note_commitment),
             },
             InputNoteWitness {
-                sk_owner: s.bob.master_vk,
+                sk_owner: (*s.bob.master_vk).into(),
                 amount: 0,
                 salt: dummy_in.salt,
                 merkle_proof: MerkleProof {
@@ -529,8 +531,8 @@ fn test_negative_master_viewing_key_cannot_spend() {
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient: [0; 20],
-        relayer: [0; 20],
+        public_recipient: RawAddress::default(),
+        relayer: RawAddress::default(),
         relayer_fee: 0,
     };
 
@@ -558,13 +560,13 @@ fn test_negative_per_tx_viewing_key_cannot_spend() {
         merkle_root: s.ledger.merkle_root().unwrap(),
         inputs: [
             InputNoteWitness {
-                sk_owner: per_tx_vk.note_vk, // Per-Tx VK only, NOT sk!
+                sk_owner: (*per_tx_vk.note_vk).into(), // Per-Tx VK only, NOT sk!
                 amount: 19,
                 salt: s.bob_change_19.salt,
                 merkle_proof: s.ledger.get_note_proof(&s.bob_change_19.note_commitment),
             },
             InputNoteWitness {
-                sk_owner: per_tx_vk.note_vk,
+                sk_owner: (*per_tx_vk.note_vk).into(),
                 amount: 0,
                 salt: dummy_in.salt,
                 merkle_proof: MerkleProof {
@@ -586,8 +588,8 @@ fn test_negative_per_tx_viewing_key_cannot_spend() {
             },
         ],
         public_unshielded_amount: 0,
-        public_recipient: [0; 20],
-        relayer: [0; 20],
+        public_recipient: RawAddress::default(),
+        relayer: RawAddress::default(),
         relayer_fee: 0,
     };
 

@@ -5,8 +5,10 @@ use methods::ZK_ERC20_JOINSPLIT_ID;
 use risc0_zkvm::Receipt;
 use sha2::Digest;
 use std::collections::{HashMap, HashSet};
-use zk_erc20_core::{
-    compute_note_commitment, EncryptedNoteEvent, JoinSplitPublicJournal, MerkleProof,
+use zk_erc20_core::compute_note_commitment;
+use zk_erc20_core::types::{
+    EncryptedNoteEvent, JoinSplitPublicJournal, MerkleHash, MerkleProof, NoteCommitment,
+    RawAddress, Salt,
 };
 
 pub fn sibling_hash(data: &[u8]) -> [u8; 32] {
@@ -19,18 +21,18 @@ pub fn sibling_hash(data: &[u8]) -> [u8; 32] {
 }
 
 pub struct SimulatedZKERC20 {
-    token: [u8; 20],
+    token: RawAddress,
     active_notes: LeanIMT<32>,
-    commitment_index_map: HashMap<[u8; 32], usize>,
+    commitment_index_map: HashMap<NoteCommitment, usize>,
     spent_nullifiers: HashSet<[u8; 32]>,
     total_shielded_supply: u128,
-    unshield_supply_map: HashMap<[u8; 20], u128>,
+    unshield_supply_map: HashMap<RawAddress, u128>,
     /// Public on-chain event log (equivalent to Ethereum `emit EncryptedNote(...)` logs)
     emitted_events: Vec<EncryptedNoteEvent>,
 }
 
 impl SimulatedZKERC20 {
-    pub fn new(token: [u8; 20]) -> Self {
+    pub fn new(token: RawAddress) -> Self {
         SimulatedZKERC20 {
             token,
             active_notes: LeanIMT::new(&[], sibling_hash).expect("lean imt must be initialized"),
@@ -42,8 +44,8 @@ impl SimulatedZKERC20 {
         }
     }
 
-    pub fn merkle_root(&self) -> Option<[u8; 32]> {
-        self.active_notes.root()
+    pub fn merkle_root(&self) -> Option<MerkleHash> {
+        self.active_notes.root().map(|r| r.into())
     }
 
     pub fn total_shielded_supply(&self) -> u128 {
@@ -58,21 +60,21 @@ impl SimulatedZKERC20 {
         &self.emitted_events
     }
 
-    pub fn set_unshielded_balance(&mut self, recipient: &[u8; 20], amount: u128) {
+    pub fn set_unshielded_balance(&mut self, recipient: &RawAddress, amount: u128) {
         if self.unshield_supply_map.contains_key(recipient) {
             panic!("Unshield supply already set.");
         }
         self.unshield_supply_map.insert(*recipient, amount);
     }
 
-    pub fn get_unshielded_balance(&self, recipient_address: &[u8; 20]) -> u128 {
+    pub fn get_unshielded_balance(&self, recipient_address: &RawAddress) -> u128 {
         self.unshield_supply_map
             .get(recipient_address)
             .copied()
             .unwrap_or(0)
     }
 
-    fn insert_with_index_recording(&mut self, note_commitment: [u8; 32]) {
+    fn insert_with_index_recording(&mut self, note_commitment: NoteCommitment) {
         self.commitment_index_map
             .insert(note_commitment, self.active_notes.size());
         self.active_notes.insert(&note_commitment, sibling_hash);
@@ -80,8 +82,8 @@ impl SimulatedZKERC20 {
 
     pub fn shield(
         &mut self,
-        owner_address: &[u8; 20],
-        salt: &[u8; 32],
+        owner_address: &RawAddress,
+        salt: &Salt,
         public_amount: u128,
         encrypted_event: EncryptedNoteEvent,
     ) -> EncryptedNoteEvent {
@@ -109,7 +111,7 @@ impl SimulatedZKERC20 {
         encrypted_event
     }
 
-    pub fn get_note_proof(&self, note_commitment: &[u8; 32]) -> MerkleProof {
+    pub fn get_note_proof(&self, note_commitment: &NoteCommitment) -> MerkleProof {
         let index = self
             .commitment_index_map
             .get(note_commitment)
@@ -120,7 +122,7 @@ impl SimulatedZKERC20 {
             .expect("note must generate proof");
         MerkleProof {
             merkle_index: merkle_proof.index as u64,
-            merkle_path: merkle_proof.siblings,
+            merkle_path: merkle_proof.siblings.iter().map(|v| (*v).into()).collect(),
         }
     }
 
@@ -136,7 +138,7 @@ impl SimulatedZKERC20 {
         let journal = JoinSplitPublicJournal::abi_decode(&receipt.journal.bytes)
             .map_err(|e| format!("journal decode failed: {e}"))?;
 
-        if journal.token_address != self.token {
+        if journal.token_address != *self.token {
             return Err("invalid token address".to_string());
         }
 
@@ -158,20 +160,20 @@ impl SimulatedZKERC20 {
             return Err("nullifier already spent (double-spend rejected)".to_string());
         }
 
-        if encrypted_note_events[0].note_commitment != journal.output_commitments[0]
-            || encrypted_note_events[1].note_commitment != journal.output_commitments[1]
+        if encrypted_note_events[0].note_commitment != journal.output_commitments[0].0.into()
+            || encrypted_note_events[1].note_commitment != journal.output_commitments[1].0.into()
         {
             return Err("encrypted note event commitment mismatch".to_string());
         }
 
-        let public_recipient: Option<[u8; 20]> = if journal.public_unshielded_amount > 0 {
-            Some(journal.public_recipient.into_array())
+        let public_recipient: Option<RawAddress> = if journal.public_unshielded_amount > 0 {
+            Some(journal.public_recipient.into_array().into())
         } else {
             None
         };
 
-        let relayer_pk: Option<[u8; 20]> = if journal.relayer_fee > 0 {
-            Some(journal.relayer.into_array())
+        let relayer_pk: Option<RawAddress> = if journal.relayer_fee > 0 {
+            Some(journal.relayer.into_array().into())
         } else {
             None
         };
@@ -180,8 +182,8 @@ impl SimulatedZKERC20 {
         self.spent_nullifiers.insert(journal.input_nullifiers[0].0);
         self.spent_nullifiers.insert(journal.input_nullifiers[1].0);
 
-        self.insert_with_index_recording(journal.output_commitments[0].0);
-        self.insert_with_index_recording(journal.output_commitments[1].0);
+        self.insert_with_index_recording(journal.output_commitments[0].0.into());
+        self.insert_with_index_recording(journal.output_commitments[1].0.into());
 
         self.emitted_events.push(encrypted_note_events[0].clone());
         self.emitted_events.push(encrypted_note_events[1].clone());

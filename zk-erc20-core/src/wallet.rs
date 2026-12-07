@@ -11,9 +11,10 @@
 //                        -> Combined with that note's `shared_secret`, forms [LEVEL 2: Per-Tx Viewing Key]
 //              └── nullifier = SHA256("nullifier" || note_vk || note_commitment)
 
-use crate::{
-    compute_note_commitment, derive_note_viewing_key, derive_nullifier, EncryptedNoteEvent,
+use crate::types::{
+    EncryptedNoteEvent, MasterViewingKey, NoteCommitment, PerNoteViewingKey, RawAddress, Salt,
 };
+use crate::{compute_note_commitment, derive_note_viewing_key, derive_nullifier};
 use chacha20poly1305::aead::{AeadMut, Payload};
 use chacha20poly1305::{aead, ChaCha20Poly1305, KeyInit, Nonce};
 use fips203::ml_kem_512::CipherText;
@@ -26,7 +27,7 @@ use sha2::Digest;
 /// Derives the deterministic ML-KEM-512 keypair from the account's `master_vk` (NOT directly from `sk`).
 /// This lets an auditor holding `master_vk` derive `dk` to decrypt all incoming transactions
 /// without ever holding `sk` or being able to spend funds.
-pub fn derive_ml_kem_keypair(master_vk: &[u8; 32]) -> (EncapsKey, DecapsKey) {
+pub fn derive_ml_kem_keypair(master_vk: &MasterViewingKey) -> (EncapsKey, DecapsKey) {
     let d = sha2::Sha256::new()
         .chain(b"d")
         .chain(master_vk)
@@ -40,24 +41,24 @@ pub fn derive_ml_kem_keypair(master_vk: &[u8; 32]) -> (EncapsKey, DecapsKey) {
     fips203::ml_kem_512::KG::keygen_from_seed(d, z)
 }
 
-fn derive_note_keys_from_shared_secret(shared_secret: &[u8; 32]) -> ([u8; 32], [u8; 32]) {
+fn derive_note_keys_from_shared_secret(shared_secret: &[u8; 32]) -> (Salt, [u8; 32]) {
     let enc_key: [u8; 32] = sha2::Sha256::new()
         .chain(b"zk_enc")
         .chain(shared_secret)
         .finalize()
         .into();
-    let salt: [u8; 32] = sha2::Sha256::new()
+    let salt_bytes: [u8; 32] = sha2::Sha256::new()
         .chain(b"zk_salt")
         .chain(shared_secret)
         .finalize()
         .into();
-    (salt, enc_key)
+    (salt_bytes.into(), enc_key)
 }
 
 pub fn encrypt_amount(
     enc_key: &[u8; 32],
     amount: u128,
-    note_commitment: &[u8; 32],
+    note_commitment: &NoteCommitment,
 ) -> aead::Result<Vec<u8>> {
     let mut instance =
         ChaCha20Poly1305::new_from_slice(enc_key).expect("ChaCha20Poly1305 has 32 byte key size");
@@ -73,7 +74,7 @@ pub fn encrypt_amount(
 pub fn decrypt_amount(
     enc_key: &[u8; 32],
     enc_amount: &[u8],
-    note_commitment: &[u8; 32],
+    note_commitment: &NoteCommitment,
 ) -> aead::Result<u128> {
     let mut instance = ChaCha20Poly1305::new_from_slice(&enc_key[..])
         .expect("ChaCha20Poly1305 has 32 byte key size");
@@ -95,7 +96,7 @@ pub fn decrypt_amount(
 
 pub fn generate_ssk_ct_and_salt(
     recipient_encap_key: &EncapsKey,
-) -> ([u8; 32], [u8; 32], [u8; 32], Vec<u8>) {
+) -> (Salt, [u8; 32], [u8; 32], Vec<u8>) {
     let (s, ct) = recipient_encap_key
         .try_encaps_with_rng(&mut OsRng)
         .expect("os rng should not fail");
@@ -105,16 +106,16 @@ pub fn generate_ssk_ct_and_salt(
 }
 
 pub struct NoteShieldData {
-    pub note_commitment: [u8; 32],
-    pub salt: [u8; 32],
+    pub note_commitment: NoteCommitment,
+    pub salt: Salt,
     pub encrypted_note_event: EncryptedNoteEvent,
     pub amount: u128,
 }
 
 pub fn generate_note_shield_data(
     recipient_encap_key: &EncapsKey,
-    recipient_address: &[u8; 20],
-    token: &[u8; 20],
+    recipient_address: &RawAddress,
+    token: &RawAddress,
     amount: u128,
 ) -> NoteShieldData {
     let (salt, enc_key, _s_bytes, ct) = generate_ssk_ct_and_salt(recipient_encap_key);
@@ -136,15 +137,15 @@ pub fn generate_note_shield_data(
 
 #[derive(Debug, Clone)]
 pub struct ScannedNoteData {
-    pub note_commitment: [u8; 32],
-    pub salt: [u8; 32],
+    pub note_commitment: NoteCommitment,
+    pub salt: Salt,
     pub shared_secret: [u8; 32],
     pub amount: u128,
 }
 
 pub fn scan_encrypted_note_event(
-    token: &[u8; 20],
-    recipient_address: &[u8; 20],
+    token: &RawAddress,
+    recipient_address: &RawAddress,
     recipient_decap_key: &DecapsKey,
     encrypted_note_event: &EncryptedNoteEvent,
 ) -> Option<ScannedNoteData> {
@@ -186,12 +187,12 @@ pub fn scan_encrypted_note_event(
 /// Cannot decrypt any other note, cannot derive `master_vk`, and cannot spend funds.
 #[derive(Debug, Clone)]
 pub struct PerTxViewingKey {
-    pub note_vk: [u8; 32],
+    pub note_vk: PerNoteViewingKey,
     pub note_shared_secret: [u8; 32],
 }
 
 impl PerTxViewingKey {
-    pub fn export_for_note(master_vk: &[u8; 32], note: &ScannedNoteData) -> Self {
+    pub fn export_for_note(master_vk: &MasterViewingKey, note: &ScannedNoteData) -> Self {
         Self {
             note_vk: derive_note_viewing_key(master_vk, &note.note_commitment),
             note_shared_secret: note.shared_secret,
@@ -201,7 +202,7 @@ impl PerTxViewingKey {
 
 #[derive(Debug, Clone)]
 pub struct AuditedNote {
-    pub note_commitment: [u8; 32],
+    pub note_commitment: NoteCommitment,
     pub amount: u128,
     pub is_spent: bool,
 }
@@ -213,9 +214,9 @@ pub struct AuditedNote {
 pub fn audit_account_with_master_vk<F>(
     events: &[EncryptedNoteEvent],
     is_nullifier_spent: F,
-    token: &[u8; 20],
-    account_address: &[u8; 20],
-    master_vk: &[u8; 32],
+    token: &RawAddress,
+    account_address: &RawAddress,
+    master_vk: &MasterViewingKey,
 ) -> (Vec<AuditedNote>, u128)
 where
     F: Fn(&[u8; 32]) -> bool,
@@ -249,8 +250,8 @@ where
 pub fn audit_single_tx_with_per_tx_vk<F>(
     events: &[EncryptedNoteEvent],
     is_nullifier_spent: F,
-    token: &[u8; 20],
-    account_address: &[u8; 20],
+    token: &RawAddress,
+    account_address: &RawAddress,
     per_tx_vk: &PerTxViewingKey,
 ) -> Vec<AuditedNote>
 where
