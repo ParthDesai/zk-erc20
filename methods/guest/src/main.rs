@@ -2,10 +2,8 @@
 
 use alloy_sol_types::SolValue;
 use risc0_zkvm::guest::env;
-use zk_erc20_core::{
-    compute_note_commitment, derive_master_viewing_key, derive_note_viewing_key, derive_nullifier,
-    derive_pubkey, verify_merkle_proof, JoinSplitPublicJournal, JoinSplitWitness,
-};
+use zk_erc20_core::{compute_note_commitment, derive_master_viewing_key, derive_note_viewing_key, derive_nullifier, derive_pubkey, verify_merkle_proof};
+use zk_erc20_core::types::{JoinSplitPublicJournal, JoinSplitWitness, RawAddress};
 
 risc0_zkvm::guest::entry!(main);
 
@@ -20,7 +18,7 @@ fn main() {
         let owner_pk = derive_pubkey(&input_note.sk_owner).expect("failed to derive public key");
         let owner_address = alloy_primitives::Address::from_raw_public_key(&owner_pk[1..])
             .0
-             .0;
+             .0.into();
         let note_commitment = compute_note_commitment(
             &join_split_witness.token_address,
             input_note.amount,
@@ -48,14 +46,14 @@ fn main() {
 
     if join_split_witness.public_unshielded_amount > 0 {
         assert_ne!(
-            join_split_witness.public_recipient, [0u8; 20],
+            join_split_witness.public_recipient, RawAddress::from([0u8; 20]),
             "public recipient address must not be empty"
         );
     }
 
     if join_split_witness.relayer_fee > 0 {
         assert_ne!(
-            join_split_witness.relayer, [0u8; 20],
+            join_split_witness.relayer, RawAddress::from([0u8; 20]),
             "relayer address must not be empty"
         );
     }
@@ -98,12 +96,12 @@ fn main() {
     ];
 
     let join_split_public_journal = JoinSplitPublicJournal {
-        token_address: join_split_witness.token_address.into(),
-        merkle_root: alloy_primitives::FixedBytes(join_split_witness.merkle_root),
+        token_address: (*join_split_witness.token_address).into(),
+        merkle_root: alloy_primitives::FixedBytes(*join_split_witness.merkle_root),
         input_nullifiers: input_nullifiers
             .map(|input_nullifier| alloy_primitives::FixedBytes(input_nullifier)),
         output_commitments: output_commitments
-            .map(|output_commitment| alloy_primitives::FixedBytes(output_commitment)),
+            .map(|output_commitment| alloy_primitives::FixedBytes((*output_commitment).into())),
         public_unshielded_amount: join_split_witness.public_unshielded_amount,
         public_recipient: alloy_primitives::Address::from_slice(
             join_split_witness.public_recipient.as_slice(),
