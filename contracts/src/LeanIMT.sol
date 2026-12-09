@@ -25,11 +25,10 @@ library LeanIMT {
     /// @param leaf 32-byte leaf commitment to append.
     /// @param hashPair Pure pair-hashing function combining `(left, right)` internal nodes.
     /// @return The new Merkle root after inserting `leaf`.
-    function insert(
-        Data storage self,
-        bytes32 leaf,
-        function(bytes32, bytes32) pure returns (bytes32) hashPair
-    ) internal returns (bytes32) {
+    function insert(Data storage self, bytes32 leaf, function(bytes32, bytes32) pure returns (bytes32) hashPair)
+        internal
+        returns (bytes32)
+    {
         uint256 index = self.size;
         uint256 treeDepth = self.depth;
 

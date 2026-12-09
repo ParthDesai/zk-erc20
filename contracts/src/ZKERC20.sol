@@ -104,12 +104,11 @@ contract ZKERC20 is IZKTokenTransfer, ERC20 {
     /// @param salt 32-byte random blinding salt.
     /// @param amount Note value (encoded big-endian as 16 bytes via `abi.encodePacked`).
     /// @return 32-byte note commitment.
-    function _compute_note_commitment(
-        address token,
-        address owner,
-        bytes32 salt,
-        uint128 amount
-    ) private pure returns (bytes32) {
+    function _compute_note_commitment(address token, address owner, bytes32 salt, uint128 amount)
+        private
+        pure
+        returns (bytes32)
+    {
         return sha256(abi.encodePacked("zk_erc20_note", token, owner, salt, amount));
     }
 
@@ -117,10 +116,10 @@ contract ZKERC20 is IZKTokenTransfer, ERC20 {
     ///      before incurring the gas cost of proof verification.
     /// @param journal Decoded public journal from the zkVM execution.
     /// @param encrypted_note_data Encrypted note payloads whose commitments must match `journal.output_commitments`.
-    function _validateJournal(
-        JoinSplitPublicJournal memory journal,
-        EncryptedNoteData[2] calldata encrypted_note_data
-    ) private view {
+    function _validateJournal(JoinSplitPublicJournal memory journal, EncryptedNoteData[2] calldata encrypted_note_data)
+        private
+        view
+    {
         require(journal.token_address == address(this));
         require(isRootValid[journal.merkle_root] == true);
 

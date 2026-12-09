@@ -32,12 +32,11 @@ contract ZKERC20Test is Test {
     // Helpers
     // -------------------------------------------------------------------------
 
-    function _computeCommitment(
-        address token,
-        address owner,
-        bytes32 salt,
-        uint128 amount
-    ) private pure returns (bytes32) {
+    function _computeCommitment(address token, address owner, bytes32 salt, uint128 amount)
+        private
+        pure
+        returns (bytes32)
+    {
         return sha256(abi.encodePacked("zk_erc20_note", token, owner, salt, amount));
     }
 
@@ -45,10 +44,11 @@ contract ZKERC20Test is Test {
         return sha256(abi.encodePacked(bytes1(0x01), left, right));
     }
 
-    function _makeNote(
-        bytes32 commitment,
-        bytes memory cipherText
-    ) private pure returns (IZKTokenTransfer.EncryptedNoteData memory) {
+    function _makeNote(bytes32 commitment, bytes memory cipherText)
+        private
+        pure
+        returns (IZKTokenTransfer.EncryptedNoteData memory)
+    {
         return IZKTokenTransfer.EncryptedNoteData({
             encrypted_amount: keccak256(abi.encodePacked("enc", commitment)),
             note_commitment: commitment,
@@ -56,11 +56,10 @@ contract ZKERC20Test is Test {
         });
     }
 
-    function _shieldFor(
-        address user,
-        bytes32 salt,
-        uint128 amount
-    ) private returns (bytes32 commitment, IZKTokenTransfer.EncryptedNoteData memory noteData) {
+    function _shieldFor(address user, bytes32 salt, uint128 amount)
+        private
+        returns (bytes32 commitment, IZKTokenTransfer.EncryptedNoteData memory noteData)
+    {
         deal(address(zkERC20), user, zkERC20.balanceOf(user) + amount);
         commitment = _computeCommitment(address(zkERC20), user, salt, amount);
         noteData = _makeNote(commitment, abi.encodePacked("mlkem_ct_", salt));
@@ -69,9 +68,11 @@ contract ZKERC20Test is Test {
         zkERC20.shield(salt, amount, noteData);
     }
 
-    function _proveJournal(
-        JoinSplitPublicJournal memory publicJournal
-    ) private view returns (bytes memory seal, bytes memory journal) {
+    function _proveJournal(JoinSplitPublicJournal memory publicJournal)
+        private
+        view
+        returns (bytes memory seal, bytes memory journal)
+    {
         journal = abi.encode(publicJournal);
         seal = verifier.mockProve(IMAGE_ID, sha256(journal)).seal;
     }
@@ -118,11 +119,7 @@ contract ZKERC20Test is Test {
         uint128 fixedAmount = uint128(json.readUint(".note_commitment.amount"));
         bytes32 expectedRustCommitment = json.readBytes32(".note_commitment.expected_commitment");
 
-        deployCodeTo(
-            "ZKERC20.sol:ZKERC20",
-            abi.encode("zkToken", "ZKT", MAX_ROOTS, IMAGE_ID, verifier),
-            fixedToken
-        );
+        deployCodeTo("ZKERC20.sol:ZKERC20", abi.encode("zkToken", "ZKT", MAX_ROOTS, IMAGE_ID, verifier), fixedToken);
         ZKERC20 deployed = ZKERC20(fixedToken);
         deal(fixedToken, fixedOwner, fixedAmount);
 
@@ -230,9 +227,7 @@ contract ZKERC20Test is Test {
         bytes32 commitment = _computeCommitment(address(zkERC20), alice, salt, 100);
 
         vm.prank(alice);
-        vm.expectRevert(
-            abi.encodeWithSelector(IERC20Errors.ERC20InsufficientBalance.selector, alice, 50, 100)
-        );
+        vm.expectRevert(abi.encodeWithSelector(IERC20Errors.ERC20InsufficientBalance.selector, alice, 50, 100));
         zkERC20.shield(salt, 100, _makeNote(commitment, hex"01"));
     }
 
@@ -258,10 +253,7 @@ contract ZKERC20Test is Test {
         bytes32 out0 = keccak256("out_0");
         bytes32 out1 = keccak256("out_1");
 
-        IZKTokenTransfer.EncryptedNoteData[2] memory notes = [
-            _makeNote(out0, hex"1111"),
-            _makeNote(out1, hex"2222")
-        ];
+        IZKTokenTransfer.EncryptedNoteData[2] memory notes = [_makeNote(out0, hex"1111"), _makeNote(out1, hex"2222")];
 
         JoinSplitPublicJournal memory publicJournal = JoinSplitPublicJournal({
             token_address: address(zkERC20),
@@ -385,9 +377,7 @@ contract ZKERC20Test is Test {
         (bytes memory seal, bytes memory journal) = _proveJournal(publicJournal);
 
         vm.expectRevert();
-        smallHistory.process_transfer(
-            seal, journal, [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")]
-        );
+        smallHistory.process_transfer(seal, journal, [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")]);
     }
 
     function test_rootHistoryMaxRootsOneKeepsLatestRootValid() public {
@@ -438,9 +428,7 @@ contract ZKERC20Test is Test {
         bytes memory tamperedJournal = abi.encode(publicJournal);
 
         vm.expectRevert(VerificationFailed.selector);
-        zkERC20.process_transfer(
-            seal, tamperedJournal, [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")]
-        );
+        zkERC20.process_transfer(seal, tamperedJournal, [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")]);
     }
 
     function test_processTransferRevertsOnWrongImageId() public {
@@ -459,13 +447,10 @@ contract ZKERC20Test is Test {
             relayer_fee: 0
         });
         bytes memory journal = abi.encode(publicJournal);
-        bytes memory wrongImageSeal =
-            verifier.mockProve(keccak256("wrong_image_id"), sha256(journal)).seal;
+        bytes memory wrongImageSeal = verifier.mockProve(keccak256("wrong_image_id"), sha256(journal)).seal;
 
         vm.expectRevert(VerificationFailed.selector);
-        zkERC20.process_transfer(
-            wrongImageSeal, journal, [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")]
-        );
+        zkERC20.process_transfer(wrongImageSeal, journal, [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")]);
     }
 
     function test_processTransferRevertsOnWrongSelector() public {
@@ -488,12 +473,8 @@ contract ZKERC20Test is Test {
         RiscZeroMockVerifier otherVerifier = new RiscZeroMockVerifier(bytes4(0xdeadbeef));
         bytes memory wrongSelectorSeal = otherVerifier.mockProve(IMAGE_ID, sha256(journal)).seal;
 
-        vm.expectRevert(
-            abi.encodeWithSelector(SelectorMismatch.selector, bytes4(0xdeadbeef), bytes4(0))
-        );
-        zkERC20.process_transfer(
-            wrongSelectorSeal, journal, [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")]
-        );
+        vm.expectRevert(abi.encodeWithSelector(SelectorMismatch.selector, bytes4(0xdeadbeef), bytes4(0)));
+        zkERC20.process_transfer(wrongSelectorSeal, journal, [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")]);
     }
 
     function test_processTransferRevertsOnWrongTokenAddress() public {
@@ -575,10 +556,7 @@ contract ZKERC20Test is Test {
             relayer_fee: 0
         });
         (bytes memory seal, bytes memory journal) = _proveJournal(publicJournal);
-        IZKTokenTransfer.EncryptedNoteData[2] memory notes = [
-            _makeNote(out0, hex"01"),
-            _makeNote(out1, hex"02")
-        ];
+        IZKTokenTransfer.EncryptedNoteData[2] memory notes = [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")];
 
         zkERC20.process_transfer(seal, journal, notes);
 
@@ -644,15 +622,11 @@ contract ZKERC20Test is Test {
 
         // Mismatch in output slot 0
         vm.expectRevert();
-        zkERC20.process_transfer(
-            seal, journal, [_makeNote(keccak256("wrong0"), hex"01"), _makeNote(out1, hex"02")]
-        );
+        zkERC20.process_transfer(seal, journal, [_makeNote(keccak256("wrong0"), hex"01"), _makeNote(out1, hex"02")]);
 
         // Mismatch in output slot 1
         vm.expectRevert();
-        zkERC20.process_transfer(
-            seal, journal, [_makeNote(out0, hex"01"), _makeNote(keccak256("wrong1"), hex"02")]
-        );
+        zkERC20.process_transfer(seal, journal, [_makeNote(out0, hex"01"), _makeNote(keccak256("wrong1"), hex"02")]);
     }
 
     function test_processTransferRevertsOnZeroRecipientWithPositiveUnshield() public {
@@ -672,9 +646,7 @@ contract ZKERC20Test is Test {
         });
         (bytes memory seal, bytes memory journal) = _proveJournal(publicJournal);
 
-        vm.expectRevert(
-            abi.encodeWithSelector(IERC20Errors.ERC20InvalidReceiver.selector, address(0))
-        );
+        vm.expectRevert(abi.encodeWithSelector(IERC20Errors.ERC20InvalidReceiver.selector, address(0)));
         zkERC20.process_transfer(seal, journal, [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")]);
     }
 
@@ -695,9 +667,7 @@ contract ZKERC20Test is Test {
         });
         (bytes memory seal, bytes memory journal) = _proveJournal(publicJournal);
 
-        vm.expectRevert(
-            abi.encodeWithSelector(IERC20Errors.ERC20InvalidReceiver.selector, address(0))
-        );
+        vm.expectRevert(abi.encodeWithSelector(IERC20Errors.ERC20InvalidReceiver.selector, address(0)));
         zkERC20.process_transfer(seal, journal, [_makeNote(out0, hex"01"), _makeNote(out1, hex"02")]);
     }
 }
