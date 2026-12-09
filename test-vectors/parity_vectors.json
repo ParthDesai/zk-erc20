@@ -1,0 +1,54 @@
+{
+  "lean_imt": {
+    "leaves": [
+      "0x59ac80f5da9b89cfe55017d5f6f2fc7ce1dd3fa4a38e2585bb54f66e70750024",
+      "0xb9b127773b40e35fe2ea20f9c30de976e5b0913cd2e4cde4a6462608162dbbd5",
+      "0x3d5bafe8f0520ff942c7082161f973477a0545a1e6c976e672908c329b413d35",
+      "0xf330e69c63e1856558d4139b8ba93c649f7b4469f8b793321dd08d66e39e7c92",
+      "0x972b51a9f3e183864e209ba8084d3504c5fc9fa6ced9ff16288a7a70df723e5e",
+      "0xd1b437ab8a5bbee9a2398cbce2d1707a9fda6329851d74acd7b8c1da30aa7b3e",
+      "0x9b8c0482808d11371aa576cefcba7d788269262ec460ff3589eb6507ddf12802",
+      "0x41f759f131841f5e34a3f9400a3723d1d719fc804b112de035708b2451ca1795",
+      "0x6a918c0513dff3196a94a37ce972c9bef9d22971db7a936624596c31e5fed091",
+      "0x67f9dcbb18c03c2242e1ee797b0559d79b79badacdd07fabbdf0881129d3952c"
+    ],
+    "expected_roots": [
+      "0x59ac80f5da9b89cfe55017d5f6f2fc7ce1dd3fa4a38e2585bb54f66e70750024",
+      "0x62effcf408ef464502311d3a66601d06821283c3e141e11fb20f4a049ac16d6c",
+      "0x0884fc4963bfe6090553e6a712a1cff4ff9c0a5c72759e7876ff9db1819eec97",
+      "0x7433325e7519b380f18491209330c47b4765ac3d918bbb808faf505efefddbd2",
+      "0x59666c613684240c586a2d9c53889ab4ec93447a937535caba80b0af58139afe",
+      "0x14d85c64246f872cc225c8acc565ce0414da594258ce1a38050a6e185d0024d7",
+      "0x1787b91fffd4148d47b35630b8a4173274a4fdb5885210bceb33386162114257",
+      "0xd0644510d0137778860d409a8e35086ccfefd9a1b0ebc4df2896afeb8bb857f1",
+      "0xb823feb471cff7c04d2542b0d8014fa11d5e21f246ce28365800e9690afeb9d7",
+      "0x52848b941200fd56e8d3e6f6b89de0217684b766693977aa5bc23abfabf3ebb1"
+    ],
+    "expected_depths": [0, 1, 2, 2, 3, 3, 3, 3, 4, 4]
+  },
+  "note_commitment": {
+    "token": "0x1111111111111111111111111111111111111111",
+    "owner": "0x2222222222222222222222222222222222222222",
+    "salt": "0x3333333333333333333333333333333333333333333333333333333333333333",
+    "amount": 1234567890123456789,
+    "expected_commitment": "0x49be56177eb9204f9c45d580adc88549437d8369e9ab807dacf39bf08868d1b4"
+  },
+  "journal": {
+    "token_address": "0x1111111111111111111111111111111111111111",
+    "merkle_root": "0x52848b941200fd56e8d3e6f6b89de0217684b766693977aa5bc23abfabf3ebb1",
+    "input_nullifiers": [
+      "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "output_commitments": [
+      "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    ],
+    "public_unshielded_amount": 42000,
+    "public_recipient": "0x4444444444444444444444444444444444444444",
+    "relayer": "0x5555555555555555555555555555555555555555",
+    "relayer_fee": 1337,
+    "expected_abi_length": 320,
+    "expected_sha256": "0xb8a3e992f0eed96b8ac80fd67595a9cfcc9b470289f35f0fc0a9542e4d805aa3"
+  }
+}

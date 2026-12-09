@@ -92,3 +92,27 @@ jobs:
         env:
           RISC0_DEV_MODE: "1"
         run: cargo test --workspace -- --nocapture
+
+  solidity:
+    name: Solidity Format, Build & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Check Solidity formatting
+        run: forge fmt --check
+
+      - name: Build contracts
+        run: forge build --sizes
+
+      - name: Run Foundry tests
+        run: forge test -vv

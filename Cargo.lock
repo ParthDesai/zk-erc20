@@ -2099,6 +2099,7 @@ dependencies = [
  "rand_core 0.6.4",
  "risc0-zkvm",
  "serde",
+ "serde_json",
  "sha2",
  "zk-erc20-core",
  "zk-kit-lean-imt",
