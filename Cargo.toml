@@ -4,6 +4,7 @@ members = [
     "zk-erc20-core",
     "methods",
     "integration-tests",
+    "exporter",
 ]
 exclude = [
     "methods/guest",

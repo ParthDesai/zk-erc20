@@ -4,4 +4,8 @@ out = "out"
 libs = ["lib"]
 auto_detect_remappings = true
 evm_version = "osaka"
-fs_permissions = [{ access = "read", path = "../test-vectors" }]
+fs_permissions = [{ access = "read", path = "../test-vectors" }, { access = "read", path = "../artifacts/guest_info.json" }]
+
+[rpc_endpoints]
+sepolia = "${SEPOLIA_RPC_URL}"
+mainnet = "${MAINNET_RPC_URL}"

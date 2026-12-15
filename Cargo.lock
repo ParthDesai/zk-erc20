@@ -1572,6 +1572,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "exporter"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "methods",
+ "risc0-zkvm",
+]
+
+[[package]]
 name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

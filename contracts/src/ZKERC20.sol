@@ -46,6 +46,7 @@ contract ZKERC20 is IZKTokenTransfer, ERC20 {
     constructor(
         string memory name,
         string memory symbol,
+        uint256 maxSupply,
         uint256 maxRootsAllowed,
         bytes32 image_id,
         IRiscZeroVerifier verifier
@@ -58,6 +59,8 @@ contract ZKERC20 is IZKTokenTransfer, ERC20 {
         knownRoots = new bytes32[](maxRootsAllowed);
         IMAGE_ID = image_id;
         VERIFIER = verifier;
+
+        _mint(msg.sender, maxSupply);
     }
 
     /// @dev Records `root` into the `knownRoots` ring buffer, evicting the oldest root occupying `currentRootIndex`.

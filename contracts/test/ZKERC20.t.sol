@@ -25,7 +25,7 @@ contract ZKERC20Test is Test {
 
     function setUp() public {
         verifier = new RiscZeroMockVerifier(bytes4(0));
-        zkERC20 = new ZKERC20("zkToken", "ZKT", MAX_ROOTS, IMAGE_ID, verifier);
+        zkERC20 = new ZKERC20("zkToken", "ZKT", 10_00_000, MAX_ROOTS, IMAGE_ID, verifier);
     }
 
     // -------------------------------------------------------------------------
@@ -93,17 +93,17 @@ contract ZKERC20Test is Test {
 
     function test_constructorRevertsOnZeroMaxRoots() public {
         vm.expectRevert();
-        new ZKERC20("zkToken", "ZKT", 0, IMAGE_ID, verifier);
+        new ZKERC20("zkToken", "ZKT", 10_00_000, 0, IMAGE_ID, verifier);
     }
 
     function test_constructorRevertsOnZeroImageId() public {
         vm.expectRevert();
-        new ZKERC20("zkToken", "ZKT", MAX_ROOTS, bytes32(0), verifier);
+        new ZKERC20("zkToken", "ZKT", 10_00_000, MAX_ROOTS, bytes32(0), verifier);
     }
 
     function test_constructorRevertsOnZeroVerifier() public {
         vm.expectRevert();
-        new ZKERC20("zkToken", "ZKT", MAX_ROOTS, IMAGE_ID, IRiscZeroVerifier(address(0)));
+        new ZKERC20("zkToken", "ZKT", 10_00_000, MAX_ROOTS, IMAGE_ID, IRiscZeroVerifier(address(0)));
     }
 
     // -------------------------------------------------------------------------
@@ -119,7 +119,9 @@ contract ZKERC20Test is Test {
         uint128 fixedAmount = uint128(json.readUint(".note_commitment.amount"));
         bytes32 expectedRustCommitment = json.readBytes32(".note_commitment.expected_commitment");
 
-        deployCodeTo("ZKERC20.sol:ZKERC20", abi.encode("zkToken", "ZKT", MAX_ROOTS, IMAGE_ID, verifier), fixedToken);
+        deployCodeTo(
+            "ZKERC20.sol:ZKERC20", abi.encode("zkToken", "ZKT", 10_00_000, MAX_ROOTS, IMAGE_ID, verifier), fixedToken
+        );
         ZKERC20 deployed = ZKERC20(fixedToken);
         deal(fixedToken, fixedOwner, fixedAmount);
 
@@ -343,7 +345,7 @@ contract ZKERC20Test is Test {
     // -------------------------------------------------------------------------
 
     function test_rootHistoryRingBufferEvictsOldestRoot() public {
-        ZKERC20 smallHistory = new ZKERC20("zkSmall", "ZKS", 3, IMAGE_ID, verifier);
+        ZKERC20 smallHistory = new ZKERC20("zkSmall", "ZKS", 10_00_000, 3, IMAGE_ID, verifier);
         deal(address(smallHistory), alice, 1_000);
 
         bytes32[4] memory roots;
@@ -381,7 +383,7 @@ contract ZKERC20Test is Test {
     }
 
     function test_rootHistoryMaxRootsOneKeepsLatestRootValid() public {
-        ZKERC20 singleRoot = new ZKERC20("zkOne", "ZK1", 1, IMAGE_ID, verifier);
+        ZKERC20 singleRoot = new ZKERC20("zkOne", "ZK1", 10_00_000, 1, IMAGE_ID, verifier);
         deal(address(singleRoot), alice, 500);
 
         bytes32 salt0 = keccak256("s0");
