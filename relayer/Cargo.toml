@@ -1,0 +1,15 @@
+[package]
+name = "relayer"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+alloy = { workspace = true }
+alloy-sol-types = { workspace = true }
+axum = { version = "0.8.9" }
+methods = { workspace = true }
+risc0-zkvm = { workspace = true, features = ["disable-dev-mode"] }
+serde = { workspace = true }
+tokio = { version = "1.54.2" }
+zk-erc20-core = { workspace = true }
+serde_json = "1.0.154"
