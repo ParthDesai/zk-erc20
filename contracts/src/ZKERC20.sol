@@ -6,7 +6,7 @@ import {IZKTokenTransfer} from "interfaces/IZKTokenTransfer.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {LeanIMT} from "./LeanIMT.sol";
 import {JoinSplitPublicJournal} from "./types/JournalWitness.sol";
-import {errors} from "./types/error.sol";
+import {errors} from "./types/Error.sol";
 
 /// @title ZKERC20
 /// @notice Privacy-preserving ERC-20 token backed by a RISC Zero 2-in, 2-out Join-Split zkVM circuit

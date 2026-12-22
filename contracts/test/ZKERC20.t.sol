@@ -8,7 +8,7 @@ import {RiscZeroMockVerifier, SelectorMismatch} from "risc0-ethereum/contracts/s
 import {IZKTokenTransfer} from "../interfaces/IZKTokenTransfer.sol";
 import {ZKERC20} from "../src/ZKERC20.sol";
 import {JoinSplitPublicJournal} from "../src/types/JournalWitness.sol";
-import {errors} from "../src/types/error.sol";
+import {errors} from "../src/types/Error.sol";
 
 contract ZKERC20Test is Test {
     using stdJson for string;
