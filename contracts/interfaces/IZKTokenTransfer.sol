@@ -11,7 +11,7 @@ interface IZKTokenTransfer {
     /// @param note_commitment SHA-256 commitment binding token, owner, salt, and amount.
     /// @param cipher_text ML-KEM-512 encapsulated key ciphertext used to derive the note shared secret.
     struct EncryptedNoteData {
-        bytes32 encrypted_amount;
+        bytes encrypted_amount;
         bytes32 note_commitment;
         bytes cipher_text;
     }

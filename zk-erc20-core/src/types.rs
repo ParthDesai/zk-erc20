@@ -90,6 +90,6 @@ pub struct EncryptedNoteEvent {
 }
 
 sol! {
-    #![sol(extra_derives(Debug, PartialEq, Eq))]
+    #![sol(extra_derives(Debug, PartialEq, Eq, Default))]
     "../contracts/src/types/JournalWitness.sol"
 }

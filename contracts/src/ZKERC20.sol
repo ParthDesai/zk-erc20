@@ -6,6 +6,7 @@ import {IZKTokenTransfer} from "interfaces/IZKTokenTransfer.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {LeanIMT} from "./LeanIMT.sol";
 import {JoinSplitPublicJournal} from "./types/JournalWitness.sol";
+import {errors} from "./types/Error.sol";
 
 /// @title ZKERC20
 /// @notice Privacy-preserving ERC-20 token backed by a RISC Zero 2-in, 2-out Join-Split zkVM circuit
@@ -51,9 +52,10 @@ contract ZKERC20 is IZKTokenTransfer, ERC20 {
         bytes32 image_id,
         IRiscZeroVerifier verifier
     ) ERC20(name, symbol) {
-        require(maxRootsAllowed > 0);
-        require(image_id != bytes32(0));
-        require(address(verifier) != address(0));
+        if (maxRootsAllowed == 0) revert errors.InvalidMaxRoots();
+        if (image_id == bytes32(0)) revert errors.InvalidImageId();
+        if (address(verifier) == address(0)) revert errors.InvalidVerifierAddress();
+        if (maxSupply < 1_00_000) revert errors.TooLessMaxSupply(maxSupply);
 
         currentRootIndex = 0;
         knownRoots = new bytes32[](maxRootsAllowed);
@@ -123,16 +125,30 @@ contract ZKERC20 is IZKTokenTransfer, ERC20 {
         private
         view
     {
-        require(journal.token_address == address(this));
-        require(isRootValid[journal.merkle_root] == true);
+        if (journal.token_address != address(this)) {
+            revert errors.InvalidTokenAddress(journal.token_address, address(this));
+        }
+        if (!isRootValid[journal.merkle_root]) {
+            revert errors.UnknownMerkleRoot(journal.merkle_root);
+        }
 
-        require(journal.input_nullifiers[0] != journal.input_nullifiers[1]);
+        if (journal.input_nullifiers[0] == journal.input_nullifiers[1]) {
+            revert errors.DuplicateNullifier(journal.input_nullifiers[0]);
+        }
 
-        require(usedNullifiers[journal.input_nullifiers[0]] == false);
-        require(usedNullifiers[journal.input_nullifiers[1]] == false);
+        if (usedNullifiers[journal.input_nullifiers[0]]) {
+            revert errors.NullifierAlreadySpent(journal.input_nullifiers[0]);
+        }
+        if (usedNullifiers[journal.input_nullifiers[1]]) {
+            revert errors.NullifierAlreadySpent(journal.input_nullifiers[1]);
+        }
 
-        require(journal.output_commitments[0] == encrypted_note_data[0].note_commitment);
-        require(journal.output_commitments[1] == encrypted_note_data[1].note_commitment);
+        if (journal.output_commitments[0] != encrypted_note_data[0].note_commitment) {
+            revert errors.NoteCommitmentMismatch(journal.output_commitments[0], encrypted_note_data[0].note_commitment);
+        }
+        if (journal.output_commitments[1] != encrypted_note_data[1].note_commitment) {
+            revert errors.NoteCommitmentMismatch(journal.output_commitments[1], encrypted_note_data[1].note_commitment);
+        }
     }
 
     /// @inheritdoc IZKTokenTransfer
@@ -172,12 +188,12 @@ contract ZKERC20 is IZKTokenTransfer, ERC20 {
     /// @dev Validates `amount > 0` and commitment integrity before escrowing tokens into `address(this)`,
     ///      appending the commitment to the LeanIMT, and emitting `EncryptedNoteEvent`.
     function shield(bytes32 salt, uint128 amount, EncryptedNoteData calldata encrypted_note_data) external {
-        require(amount > 0, "amount to shield must be greater than zero");
+        if (amount == 0) revert errors.ZeroShieldAmount();
 
-        require(
-            _compute_note_commitment(address(this), msg.sender, salt, amount) == encrypted_note_data.note_commitment,
-            "computed note commitment must match note data commitment"
-        );
+        bytes32 expectedCommitment = _compute_note_commitment(address(this), msg.sender, salt, amount);
+        if (expectedCommitment != encrypted_note_data.note_commitment) {
+            revert errors.NoteCommitmentMismatch(expectedCommitment, encrypted_note_data.note_commitment);
+        }
 
         _transfer(msg.sender, address(this), amount);
 
