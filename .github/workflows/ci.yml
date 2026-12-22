@@ -88,10 +88,13 @@ jobs:
       - name: Verify RISC Zero installation
         run: cargo risczero --version
 
-      - name: Run workspace & end-to-end integration tests (dev mode)
+      - name: Run unit tests
+        run: cargo test --workspace --exclude integration-tests -- --nocapture
+
+      - name: Run end-to-end integration tests (dev mode)
         env:
           RISC0_DEV_MODE: "1"
-        run: cargo test --workspace -- --nocapture
+        run: cargo test -p integration-tests -- --nocapture
 
   solidity:
     name: Solidity Format, Build & Test
